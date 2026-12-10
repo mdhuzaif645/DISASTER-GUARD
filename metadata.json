@@ -1,0 +1,6 @@
+{
+  "name": "DisasterGuard",
+  "description": "DisasterGuard — Smart Disaster Preparedness and Emergency Response System by K S Institute of Technology.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

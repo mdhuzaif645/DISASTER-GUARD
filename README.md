@@ -1,11 +1,28 @@
-<div align="center">
+# DisasterGuard — Smart Disaster Preparedness and Emergency Response System
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Developed at **K S Institute of Technology**.
 
-  <h1>Built with AI Studio</h2>
+## Stack
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, React Router, React Hook Form + Zod, Leaflet + OpenStreetMap, Vite PWA
+- **Backend:** Node.js, Express, TypeScript, Helmet, CORS, Express Rate Limit, Multer, `@google/genai`
+- **Database & Auth:** Supabase PostgreSQL, Supabase Auth, Row Level Security (RLS)
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## Quick Start
+1. Copy `.env.example` to `.env` and fill in your Supabase and Gemini secrets.
+2. Run SQL migrations in `supabase/migrations/` on your Supabase project.
+3. Install dependencies and run locally:
+   ```bash
+   npm install
+   npm run dev
+   ```
+4. Run unit tests:
+   ```bash
+   npm test
+   ```
+5. Build for production:
+   ```bash
+   npm run build
+   npm start
+   ```
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
-
-</div>
+See `docs/` for architecture, database, security, demo guide, and Cloud Run deployment instructions.
