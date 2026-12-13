@@ -289,6 +289,7 @@ export interface SystemHealthStatus {
   timestamp: string;
   supabaseConfigured: boolean;
   supabaseConnected: boolean;
+  supabaseError?: string;
   geminiConfigured: boolean;
   demoModeEnabled: boolean;
   emergencyHelplines: {

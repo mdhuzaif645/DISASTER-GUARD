@@ -33,11 +33,29 @@ export async function checkSupabaseHealth(): Promise<{
     return { configured: false, connected: false, error: 'Supabase environment variables not configured' };
   }
   try {
+    new URL(env.supabaseUrl);
+  } catch {
+    return {
+      configured: true,
+      connected: false,
+      error: 'SUPABASE_URL is not a valid https:// project URL.',
+    };
+  }
+  try {
     const admin = getSupabaseAdmin();
     if (!admin) return { configured: false, connected: false };
-    const { error } = await admin.from('profiles').select('id', { count: 'exact', head: true });
+    const { error } = await admin.from('profiles').select('id').limit(1);
     if (error) {
-      return { configured: true, connected: false, error: error.message };
+      return {
+        configured: true,
+        connected: false,
+        error:
+          error.message ||
+          error.details ||
+          error.hint ||
+          error.code ||
+          'Database query failed (check SQL migrations and keys).',
+      };
     }
     return { configured: true, connected: true };
   } catch (err) {

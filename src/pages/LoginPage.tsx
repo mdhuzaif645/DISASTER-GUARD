@@ -169,7 +169,9 @@ export const LoginPage: React.FC = () => {
               <p className="mt-0.5 text-slate-400">
                 {health?.supabaseConnected
                   ? 'Live Supabase Authentication Connected'
-                  : 'Demo Mode Ready · Supabase Secrets Pending'}
+                  : health?.supabaseConfigured
+                    ? 'Supabase Keys Configured · Database Setup Check Required'
+                    : 'Demo Mode Ready · Supabase Secrets Pending'}
               </p>
             </div>
           </div>
@@ -366,7 +368,19 @@ export const LoginPage: React.FC = () => {
                 Officials, and System Administrators are provisioned strictly by an authorized System
                 Administrator.
               </p>
-              {!health?.supabaseConnected && (
+              {health?.supabaseConnected ? (
+                <p className="pt-1 text-emerald-800 font-medium">
+                  Live database status: Connected to Supabase PostgreSQL &amp; Auth.
+                </p>
+              ) : health?.supabaseConfigured ? (
+                <p className="pt-1 text-amber-900 font-medium">
+                  Live database status: Supabase keys are configured, but the database check failed
+                  {health.supabaseError ? ` (${health.supabaseError})` : ''}. Ensure{' '}
+                  <span className="font-mono">supabase/migrations/001_initial_schema.sql</span> and{' '}
+                  <span className="font-mono">002_rls_policies.sql</span> have been executed in your
+                  Supabase SQL Editor and verify your project URL/keys.
+                </p>
+              ) : (
                 <p className="pt-1 text-amber-900 font-medium">
                   Live database status: Supabase environment keys are not configured yet. Configure{' '}
                   <span className="font-mono">SUPABASE_URL</span>,{' '}
