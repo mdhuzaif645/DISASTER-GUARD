@@ -1,6 +1,5 @@
 # DisasterGuard — Smart Disaster Preparedness and Emergency Response System
 
-Developed at **K S Institute of Technology**.
 
 ## Stack
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, React Router, React Hook Form + Zod, Leaflet + OpenStreetMap, Vite PWA
