@@ -3,7 +3,7 @@ import http from 'node:http';
 import path from 'node:path';
 import cors from 'cors';
 import express from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import { env } from './backend/src/config/env.ts';
 import { errorHandler } from './backend/src/middleware/errorHandler.ts';
@@ -14,34 +14,38 @@ async function startServer() {
   const httpServer = http.createServer(app);
   app.set('trust proxy', 1);
 
-  // Security headers configured for Leaflet / OpenStreetMap & Vite SPA assets
+  // Security headers configured for Leaflet / CARTO OpenStreetMap tiles & Vite SPA assets
   app.use(
     helmet({
       contentSecurityPolicy: false,
       crossOriginEmbedderPolicy: false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     }),
   );
 
-  // Restricted CORS origins (never wildcard on authenticated routes)
+  // Restricted CORS origins (allows same-origin deploys, Cloud Run, localhost, and configured origins)
   app.use(
-    cors({
-      origin: (origin, callback) => {
-        if (!origin) {
-          callback(null, true);
-          return;
-        }
-        const allowed =
-          env.corsOrigins.includes(origin) ||
-          origin.endsWith('.run.app') ||
-          origin.startsWith('http://localhost:') ||
-          origin.startsWith('http://127.0.0.1:');
-        if (allowed) {
-          callback(null, true);
-        } else {
-          callback(new Error('Origin not allowed by CORS policy'));
-        }
-      },
-      credentials: true,
+    cors((req, callback) => {
+      const origin = req.header('Origin');
+      if (!origin) {
+        callback(null, { origin: true, credentials: true });
+        return;
+      }
+      const host = req.header('Host');
+      const matchesHost = Boolean(host && (origin === `https://${host}` || origin === `http://${host}`));
+      const allowed =
+        matchesHost ||
+        env.corsOrigins.includes(origin) ||
+        origin.endsWith('.run.app') ||
+        origin.startsWith('http://localhost:') ||
+        origin.startsWith('http://127.0.0.1:');
+
+      if (allowed) {
+        callback(null, { origin: true, credentials: true });
+      } else {
+        callback(new Error('Origin not allowed by CORS policy'));
+      }
     }),
   );
 

@@ -56,16 +56,30 @@ export const LeafletDisasterMap: React.FC<LeafletDisasterMapProps> = ({
       zoomControl: true,
     });
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 19,
-    }).addTo(map);
+    L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+      {
+        attribution: 'Tiles &copy; Esri &amp; OpenStreetMap contributors',
+        maxZoom: 19,
+      },
+    ).addTo(map);
 
     const group = L.layerGroup().addTo(map);
     mapRef.current = map;
     layerGroupRef.current = group;
 
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            map.invalidateSize();
+          })
+        : null;
+    if (resizeObserver && containerRef.current) {
+      resizeObserver.observe(containerRef.current);
+    }
+
     return () => {
+      resizeObserver?.disconnect();
       map.remove();
       mapRef.current = null;
       layerGroupRef.current = null;
@@ -300,8 +314,9 @@ export const LeafletDisasterMap: React.FC<LeafletDisasterMapProps> = ({
       )}
 
       <p className="text-[11px] text-slate-500">
-        Map data &copy; OpenStreetMap contributors. DisasterGuard displays verified or explicitly
-        labeled resources and does not guarantee route safety without official road clearance.
+        Map data &copy; Esri &amp; OpenStreetMap contributors. DisasterGuard displays verified or
+        explicitly labeled resources and does not guarantee route safety without official road
+        clearance.
       </p>
     </div>
   );

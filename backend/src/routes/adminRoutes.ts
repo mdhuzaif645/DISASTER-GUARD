@@ -20,14 +20,15 @@ export const adminRouter = Router();
 adminRouter.get('/health', async (_req, res) => {
   const supaHealth = await checkSupabaseHealth();
   const demoSetting = getDemoState().integrations.find((i) => i.key === 'demo_mode');
+  const demoEnabled = demoSetting?.enabled ?? true;
   res.json({
-    status: supaHealth.connected || isGeminiConfigured() ? 'ok' : 'degraded',
+    status: supaHealth.connected || isGeminiConfigured() || demoEnabled ? 'ok' : 'degraded',
     timestamp: new Date().toISOString(),
     supabaseConfigured: supaHealth.configured,
     supabaseConnected: supaHealth.connected,
     supabaseError: supaHealth.error,
     geminiConfigured: isGeminiConfigured(),
-    demoModeEnabled: demoSetting?.enabled ?? true,
+    demoModeEnabled: demoEnabled,
     emergencyHelplines: env.helplines,
   });
 });
