@@ -75,3 +75,68 @@ export async function createNotification(params: {
     is_demo: false,
   });
 }
+
+export async function broadcastAlertNotification(params: {
+  title: string;
+  severity: string;
+  affectedArea: string;
+  safetyInstructions: string;
+  isDemo: boolean;
+}): Promise<number> {
+  const notifTitle = `[${params.severity}] ${params.title}`;
+  const notifBody = `${params.affectedArea} — ${params.safetyInstructions}`.slice(0, 280);
+
+  if (params.isDemo) {
+    const state = getDemoState();
+    const citizens = state.users.filter(
+      (u) =>
+        u.role === 'citizen' &&
+        u.isActive &&
+        state.preferencesByUser[u.id]?.alertsEnabled !== false,
+    );
+    for (const c of citizens) {
+      await createNotification({
+        userId: c.id,
+        eventType: 'disaster_alert',
+        title: notifTitle,
+        body: notifBody,
+        linkPath: '/app/alerts',
+        isDemo: true,
+      });
+    }
+    return citizens.length;
+  }
+
+  const admin = getSupabaseAdmin();
+  if (!admin) return 0;
+
+  try {
+    const [{ data: citizenRoles }, { data: prefs }] = await Promise.all([
+      admin.from('user_roles').select('user_id').eq('role', 'citizen').eq('is_active', true),
+      admin.from('user_notification_preferences').select('user_id, alerts_enabled'),
+    ]);
+
+    const disabledSet = new Set<string>(
+      (prefs || []).filter((p) => p.alerts_enabled === false).map((p) => String(p.user_id)),
+    );
+
+    const rows = (citizenRoles || [])
+      .map((r) => String(r.user_id))
+      .filter((uid) => !disabledSet.has(uid))
+      .map((uid) => ({
+        user_id: uid,
+        event_type: 'disaster_alert',
+        title: notifTitle,
+        body: notifBody,
+        link_path: '/app/alerts',
+        is_demo: false,
+      }));
+
+    if (rows.length > 0) {
+      await admin.from('notifications').insert(rows);
+    }
+    return rows.length;
+  } catch {
+    return 0;
+  }
+}

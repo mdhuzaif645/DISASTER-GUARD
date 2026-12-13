@@ -1,10 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Building2, ExternalLink, MapPin, Plus, Search } from 'lucide-react';
 import { LeafletDisasterMap } from '../components/LeafletDisasterMap';
 import { StatusText } from '../components/SeverityLabel';
 import { useAuth } from '../context/AuthContext';
+import { offsetCoordinatesKm } from '../lib/rules';
 import { apiRequest } from '../services/api';
-import type { AvailabilityStatus, ShelterCategory, ShelterResource } from '../types/domain';
+import type {
+  AvailabilityStatus,
+  DisasterAlert,
+  ShelterCategory,
+  ShelterResource,
+} from '../types/domain';
 
 const CATEGORIES: ShelterCategory[] = [
   'Emergency Shelter',
@@ -18,7 +25,9 @@ const CATEGORIES: ShelterCategory[] = [
 
 export const SheltersPage: React.FC = () => {
   const { user, isDemo } = useAuth();
+  const [searchParams] = useSearchParams();
   const [shelters, setShelters] = useState<ShelterResource[]>([]);
+  const [alerts, setAlerts] = useState<DisasterAlert[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -28,6 +37,8 @@ export const SheltersPage: React.FC = () => {
   const [editOccupancy, setEditOccupancy] = useState<string>('');
   const [editAvail, setEditAvail] = useState<AvailabilityStatus>('Open');
   const [showAddForm, setShowAddForm] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [newName, setNewName] = useState('');
   const [newCat, setNewCat] = useState<ShelterCategory>('Emergency Shelter');
@@ -35,10 +46,31 @@ export const SheltersPage: React.FC = () => {
   const [newLat, setNewLat] = useState('12.885');
   const [newLng, setNewLng] = useState('77.545');
   const [newCap, setNewCap] = useState('200');
-  const [newPhone, setNewPhone] = useState('');
+  const [newPhone, setNewPhone] = useState('1078');
+  const [focusCoords, setFocusCoords] = useState<{ lat: number; lng: number; zoom?: number } | null>(null);
 
   const canManage = user?.role === 'government_official' || user?.role === 'emergency_responder';
   const isOfficial = user?.role === 'government_official';
+
+  useEffect(() => {
+    const pLat = Number(searchParams.get('lat'));
+    const pLng = Number(searchParams.get('lng'));
+    const pArea = searchParams.get('area');
+    if (
+      isOfficial &&
+      searchParams.get('lat') &&
+      searchParams.get('lng') &&
+      Number.isFinite(pLat) &&
+      Number.isFinite(pLng)
+    ) {
+      const nearby = offsetCoordinatesKm(pLat, pLng, 0.9, 0.9);
+      setNewLat(String(nearby.lat));
+      setNewLng(String(nearby.lng));
+      if (pArea) setNewAddr(`Near ${pArea}`);
+      setFocusCoords({ lat: pLat, lng: pLng, zoom: 13 });
+      setShowAddForm(true);
+    }
+  }, [searchParams, isOfficial]);
 
   const loadShelters = useCallback(async () => {
     setLoading(true);
@@ -47,8 +79,14 @@ export const SheltersPage: React.FC = () => {
       if (isDemo) qs.set('demo', 'true');
       if (categoryFilter !== 'all') qs.set('category', categoryFilter);
       if (search.trim()) qs.set('q', search.trim());
-      const res = await apiRequest<{ shelters: ShelterResource[] }>(`/api/shelters?${qs.toString()}`);
+
+      const alertQs = isDemo ? '?demo=true' : '';
+      const [res, alertRes] = await Promise.all([
+        apiRequest<{ shelters: ShelterResource[] }>(`/api/shelters?${qs.toString()}`),
+        apiRequest<{ alerts: DisasterAlert[] }>(`/api/alerts${alertQs}`).catch(() => ({ alerts: [] })),
+      ]);
       setShelters(res.shelters);
+      setAlerts(alertRes.alerts);
     } finally {
       setLoading(false);
     }
@@ -82,28 +120,43 @@ export const SheltersPage: React.FC = () => {
 
   const handleAddShelter = async (e: React.FormEvent) => {
     e.preventDefault();
-    await apiRequest('/api/shelters', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: newName,
-        category: newCat,
-        address: newAddr,
-        latitude: Number(newLat),
-        longitude: Number(newLng),
-        contactPhone: newPhone,
-        capacity: Number(newCap),
-        occupancy: 0,
-        availabilityStatus: 'Open',
-        services: ['Drinking Water', 'First Aid'],
-        operatingStatus: 'Active',
-        sourceName: 'Government Official Entry',
-      }),
-    });
-    setShowAddForm(false);
-    setNewName('');
-    setNewAddr('');
-    await loadShelters();
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      await apiRequest('/api/shelters', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: newName,
+          category: newCat,
+          address: newAddr,
+          latitude: Number(newLat),
+          longitude: Number(newLng),
+          contactPhone: newPhone,
+          capacity: Number(newCap),
+          occupancy: 0,
+          availabilityStatus: 'Open',
+          services: ['Drinking Water', 'First Aid'],
+          operatingStatus: 'Active',
+          sourceName: 'Government Official Entry',
+        }),
+      });
+      const savedName = newName;
+      setFocusCoords({ lat: Number(newLat), lng: Number(newLng), zoom: 13 });
+      setShowAddForm(false);
+      setShowMap(true);
+      setNewName('');
+      setNewAddr('');
+      setStatusMessage(`Added facility "${savedName}" and placed it on the map.`);
+      await loadShelters();
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Unable to save shelter facility.');
+    }
   };
+
+  const handleMapPick = useCallback((coords: { lat: number; lng: number }) => {
+    setNewLat(String(coords.lat));
+    setNewLng(String(coords.lng));
+  }, []);
 
   return (
     <div className="space-y-6">
@@ -134,85 +187,179 @@ export const SheltersPage: React.FC = () => {
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1F3A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#132F54]"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Add Relief Resource</span>
+              <span>{showAddForm ? 'Close Facility Form' : 'Add Relief Resource'}</span>
             </button>
           )}
         </div>
       </div>
 
+      {statusMessage && (
+        <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-medium text-emerald-900">
+          {statusMessage}
+        </div>
+      )}
+
+      {errorMessage && (
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3.5 text-xs text-red-900">
+          {errorMessage}
+        </div>
+      )}
+
       {isOfficial && showAddForm && (
         <form onSubmit={handleAddShelter} className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-          <h2 className="font-display text-base font-bold text-[#0B1F3A]">Add Shelter / Relief Facility</h2>
+          <div>
+            <h2 className="font-display text-base font-bold text-[#0B1F3A]">
+              Add Shelter / Relief Facility
+            </h2>
+            <p className="text-xs text-slate-600">
+              Click anywhere on the map below (near an active disaster alert zone or anywhere else) to set the shelter coordinates.
+            </p>
+          </div>
+
+          <LeafletDisasterMap
+            alerts={alerts}
+            shelters={shelters}
+            heightClass="h-[280px]"
+            compact
+            focusCoords={focusCoords}
+            onMapClick={handleMapPick}
+            pickPrompt="Click anywhere on the map to drop the shelter or relief hub marker."
+            draftShelter={
+              Number.isFinite(Number(newLat)) && Number.isFinite(Number(newLng))
+                ? { lat: Number(newLat), lng: Number(newLng), label: newName || 'New Shelter Pin' }
+                : null
+            }
+          />
+
           <div className="grid gap-3 sm:grid-cols-3">
-            <input
-              required
-              placeholder="Facility Name"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm"
-            />
-            <select
-              value={newCat}
-              onChange={(e) => setNewCat(e.target.value as ShelterCategory)}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm"
-            >
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-            <input
-              required
-              placeholder="Contact Phone"
-              value={newPhone}
-              onChange={(e) => setNewPhone(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm"
-            />
-            <input
-              required
-              placeholder="Full Street Address"
-              value={newAddr}
-              onChange={(e) => setNewAddr(e.target.value)}
-              className="sm:col-span-2 rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm"
-            />
-            <input
-              type="number"
-              required
-              placeholder="Capacity"
-              value={newCap}
-              onChange={(e) => setNewCap(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm"
-            />
-            <input
-              required
-              placeholder="Latitude"
-              value={newLat}
-              onChange={(e) => setNewLat(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm"
-            />
-            <input
-              required
-              placeholder="Longitude"
-              value={newLng}
-              onChange={(e) => setNewLng(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm"
-            />
-            <button
-              type="submit"
-              className="rounded-lg bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800"
-            >
-              Save Facility
-            </button>
+            <div>
+              <label htmlFor="shelter-name" className="block text-xs font-semibold text-slate-700">
+                Facility Name *
+              </label>
+              <input
+                id="shelter-name"
+                required
+                minLength={3}
+                placeholder="Facility Name"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="shelter-cat" className="block text-xs font-semibold text-slate-700">
+                Category *
+              </label>
+              <select
+                id="shelter-cat"
+                value={newCat}
+                onChange={(e) => setNewCat(e.target.value as ShelterCategory)}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm"
+              >
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="shelter-phone" className="block text-xs font-semibold text-slate-700">
+                Contact Phone *
+              </label>
+              <input
+                id="shelter-phone"
+                required
+                placeholder="Contact Phone"
+                value={newPhone}
+                onChange={(e) => setNewPhone(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="shelter-addr" className="block text-xs font-semibold text-slate-700">
+                Full Street Address *
+              </label>
+              <input
+                id="shelter-addr"
+                required
+                minLength={4}
+                placeholder="Full Street Address"
+                value={newAddr}
+                onChange={(e) => setNewAddr(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="shelter-cap" className="block text-xs font-semibold text-slate-700">
+                Capacity *
+              </label>
+              <input
+                id="shelter-cap"
+                type="number"
+                required
+                min="1"
+                placeholder="Capacity"
+                value={newCap}
+                onChange={(e) => setNewCap(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm font-mono tabular-nums"
+              />
+            </div>
+            <div>
+              <label htmlFor="shelter-lat" className="block text-xs font-semibold text-slate-700">
+                Latitude *
+              </label>
+              <input
+                id="shelter-lat"
+                type="number"
+                step="any"
+                required
+                placeholder="Latitude"
+                value={newLat}
+                onChange={(e) => setNewLat(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm font-mono tabular-nums"
+              />
+            </div>
+            <div>
+              <label htmlFor="shelter-lng" className="block text-xs font-semibold text-slate-700">
+                Longitude *
+              </label>
+              <input
+                id="shelter-lng"
+                type="number"
+                step="any"
+                required
+                placeholder="Longitude"
+                value={newLng}
+                onChange={(e) => setNewLng(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm font-mono tabular-nums"
+              />
+            </div>
+            <div className="flex items-end">
+              <button
+                type="submit"
+                className="w-full rounded-lg bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800"
+              >
+                Save Facility
+              </button>
+            </div>
           </div>
         </form>
       )}
 
-      {showMap && <LeafletDisasterMap shelters={shelters} heightClass="h-[380px]" />}
+      {showMap && !showAddForm && (
+        <LeafletDisasterMap
+          alerts={alerts}
+          shelters={shelters}
+          heightClass="h-[380px]"
+          focusCoords={focusCoords}
+        />
+      )}
 
       <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-3">
         <div className="relative sm:col-span-2">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
           <input
             type="search"
+            aria-label="Search shelters, hospitals, or neighborhood"
             placeholder="Search shelters, hospitals, or neighborhood..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -220,6 +367,7 @@ export const SheltersPage: React.FC = () => {
           />
         </div>
         <select
+          aria-label="Filter by resource category"
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
           className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm"
@@ -302,6 +450,13 @@ export const SheltersPage: React.FC = () => {
                 </span>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    to={`/app/map?lat=${s.latitude}&lng=${s.longitude}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <MapPin className="h-3 w-3 text-teal-700" aria-hidden="true" />
+                    <span>Show on Map</span>
+                  </Link>
                   <a
                     href={`https://www.openstreetmap.org/directions?to=${s.latitude},${s.longitude}`}
                     target="_blank"

@@ -1,13 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  calculateDistanceKm,
   canResponderAccessIncident,
   canRolePerformAction,
   canSelfRegisterRole,
   computeChecklistProgress,
+  findNearbyShelters,
   generateIncidentReference,
   isDuplicateRecentSos,
   isValidIncidentTransition,
+  offsetCoordinatesKm,
   validateLoginPortalMatch,
 } from '../src/lib/rules';
 
@@ -99,3 +102,22 @@ test('incident reference generator and checklist math work deterministically', (
   const prog = computeChecklistProgress(['a', 'b', 'a'], 4);
   assert.deepEqual(prog, { completed: 2, total: 4, percent: 50 });
 });
+
+test('geospatial helpers calculate distance, offset coordinates, and rank nearby shelters', () => {
+  const offset = offsetCoordinatesKm(12.8856, 77.5453, 1.0, 1.0);
+  const dist = calculateDistanceKm(12.8856, 77.5453, offset.lat, offset.lng);
+  assert.ok(dist > 1.2 && dist < 1.6, `Expected ~1.41 km, got ${dist}`);
+
+  const shelters = [
+    { id: 'far', latitude: 13.05, longitude: 77.65 },
+    { id: 'near', latitude: offset.lat, longitude: offset.lng },
+    { id: 'too-far', latitude: 15.0, longitude: 78.0 },
+  ];
+  const nearby = findNearbyShelters(shelters, 12.8856, 77.5453, 25);
+  assert.deepEqual(
+    nearby.map((n) => n.shelter.id),
+    ['near', 'far'],
+  );
+  assert.ok(nearby[0].distanceKm < nearby[1].distanceKm);
+});
+

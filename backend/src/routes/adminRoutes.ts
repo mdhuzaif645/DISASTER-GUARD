@@ -51,15 +51,24 @@ adminRouter.get(
       }
 
       const admin = getSupabaseAdmin()!;
-      const { data: profiles, error } = await admin
-        .from('profiles')
-        .select('*, user_roles(role, is_active)')
-        .order('created_at', { ascending: false });
+      const [{ data: profiles, error }, { data: roleRows, error: roleError }] = await Promise.all([
+        admin.from('profiles').select('*').order('created_at', { ascending: false }),
+        admin.from('user_roles').select('user_id, role, is_active'),
+      ]);
 
       if (error) throw new AppError(500, error.message, 'USERS_FETCH_FAILED');
+      if (roleError) throw new AppError(500, roleError.message, 'ROLES_FETCH_FAILED');
+
+      const roleByUserId = new Map<string, { role: UserRole; isActive: boolean }>();
+      for (const r of roleRows || []) {
+        roleByUserId.set(String(r.user_id), {
+          role: (r.role || 'citizen') as UserRole,
+          isActive: Boolean(r.is_active),
+        });
+      }
 
       let mapped: UserProfile[] = (profiles || []).map((p) => {
-        const roleObj = Array.isArray(p.user_roles) ? p.user_roles[0] : p.user_roles;
+        const roleObj = roleByUserId.get(String(p.id));
         return {
           id: String(p.id),
           fullName: String(p.full_name),

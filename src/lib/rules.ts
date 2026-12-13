@@ -1,5 +1,6 @@
 import type {
   IncidentStatus,
+  ShelterResource,
   SosIncident,
   UserRole,
 } from '../types/domain';
@@ -179,3 +180,55 @@ export function canResponderAccessIncident(
 ): boolean {
   return Boolean(responderId && incident.assignedResponderId === responderId);
 }
+
+export function calculateDistanceKm(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number,
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const earthRadiusKm = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(earthRadiusKm * c * 100) / 100;
+}
+
+export function offsetCoordinatesKm(
+  lat: number,
+  lng: number,
+  northKm: number,
+  eastKm: number,
+): { lat: number; lng: number } {
+  const dLat = northKm / 111.32;
+  const cosLat = Math.max(0.1, Math.cos((lat * Math.PI) / 180));
+  const dLng = eastKm / (111.32 * cosLat);
+  const clampedLat = Math.max(-90, Math.min(90, lat + dLat));
+  const clampedLng = Math.max(-180, Math.min(180, lng + dLng));
+  return {
+    lat: Number(clampedLat.toFixed(5)),
+    lng: Number(clampedLng.toFixed(5)),
+  };
+}
+
+export function findNearbyShelters<
+  T extends Pick<ShelterResource, 'id' | 'latitude' | 'longitude'>,
+>(
+  shelters: readonly T[],
+  centerLat: number,
+  centerLng: number,
+  maxDistanceKm = 25,
+): Array<{ shelter: T; distanceKm: number }> {
+  return shelters
+    .map((shelter) => ({
+      shelter,
+      distanceKm: calculateDistanceKm(centerLat, centerLng, shelter.latitude, shelter.longitude),
+    }))
+    .filter((entry) => entry.distanceKm <= maxDistanceKm)
+    .sort((a, b) => a.distanceKm - b.distanceKm);
+}
+

@@ -24,7 +24,11 @@ import {
   requireRole,
 } from '../middleware/auth.ts';
 import { AppError } from '../middleware/errorHandler.ts';
-import { createNotification, recordAuditLog } from '../services/auditService.ts';
+import {
+  broadcastAlertNotification,
+  createNotification,
+  recordAuditLog,
+} from '../services/auditService.ts';
 import { getDemoState } from '../services/demoStore.ts';
 import {
   assignResponderSchema,
@@ -223,7 +227,17 @@ operationsRouter.post(
           details: { title: created.title, severity: created.severity },
           isDemo: true,
         });
-        res.status(201).json({ alert: created });
+        let notifiedCitizens = 0;
+        if (created.publicationStatus === 'published') {
+          notifiedCitizens = await broadcastAlertNotification({
+            title: created.title,
+            severity: created.severity,
+            affectedArea: created.affectedArea,
+            safetyInstructions: created.safetyInstructions,
+            isDemo: true,
+          });
+        }
+        res.status(201).json({ alert: created, notifiedCitizens });
         return;
       }
 
@@ -264,7 +278,19 @@ operationsRouter.post(
         isDemo: false,
       });
 
-      res.status(201).json({ alert: mapAlertRow(data) });
+      const mapped = mapAlertRow(data);
+      let notifiedCitizens = 0;
+      if (mapped.publicationStatus === 'published') {
+        notifiedCitizens = await broadcastAlertNotification({
+          title: mapped.title,
+          severity: mapped.severity,
+          affectedArea: mapped.affectedArea,
+          safetyInstructions: mapped.safetyInstructions,
+          isDemo: false,
+        });
+      }
+
+      res.status(201).json({ alert: mapped, notifiedCitizens });
     } catch (err) {
       next(err);
     }
@@ -283,6 +309,7 @@ operationsRouter.patch(
       if (req.user!.isDemo) {
         const target = getDemoState().alerts.find((a) => a.id === alertId);
         if (!target) throw new AppError(404, 'Alert not found.', 'NOT_FOUND');
+        const wasPublished = target.publicationStatus === 'published';
         if (body.title) target.title = body.title;
         if (body.severity) target.severity = body.severity;
         if (body.description) target.description = body.description;
@@ -302,11 +329,26 @@ operationsRouter.patch(
           details: body as Record<string, unknown>,
           isDemo: true,
         });
+        if (!wasPublished && target.publicationStatus === 'published') {
+          await broadcastAlertNotification({
+            title: target.title,
+            severity: target.severity,
+            affectedArea: target.affectedArea,
+            safetyInstructions: target.safetyInstructions,
+            isDemo: true,
+          });
+        }
         res.json({ alert: target });
         return;
       }
 
       const admin = getSupabaseAdmin()!;
+      const { data: beforeRow } = await admin
+        .from('alerts')
+        .select('publication_status')
+        .eq('id', alertId)
+        .maybeSingle();
+
       const { data, error } = await admin
         .from('alerts')
         .update({
@@ -333,7 +375,17 @@ operationsRouter.patch(
         ipAddress: req.ip,
         isDemo: false,
       });
-      res.json({ alert: mapAlertRow(data) });
+      const mapped = mapAlertRow(data);
+      if (beforeRow?.publication_status !== 'published' && mapped.publicationStatus === 'published') {
+        await broadcastAlertNotification({
+          title: mapped.title,
+          severity: mapped.severity,
+          affectedArea: mapped.affectedArea,
+          safetyInstructions: mapped.safetyInstructions,
+          isDemo: false,
+        });
+      }
+      res.json({ alert: mapped });
     } catch (err) {
       next(err);
     }

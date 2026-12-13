@@ -1,7 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
-import { Crosshair, Layers, MapPin } from 'lucide-react';
-import type { CommunityReport, DisasterAlert, ShelterResource, SosIncident } from '../types/domain';
+import { Crosshair, Layers, LocateFixed, MapPin } from 'lucide-react';
+import { findNearbyShelters } from '../lib/rules';
+import type {
+  AlertSeverity,
+  CommunityReport,
+  DisasterAlert,
+  ShelterResource,
+  SosIncident,
+} from '../types/domain';
 
 interface MapItem {
   id: string;
@@ -16,6 +23,20 @@ interface MapItem {
   isDemo?: boolean;
 }
 
+export interface DraftAlertPin {
+  lat: number;
+  lng: number;
+  radiusKm?: number;
+  severity?: AlertSeverity;
+  label?: string;
+}
+
+export interface DraftShelterPin {
+  lat: number;
+  lng: number;
+  label?: string;
+}
+
 interface LeafletDisasterMapProps {
   alerts?: DisasterAlert[];
   shelters?: ShelterResource[];
@@ -23,6 +44,12 @@ interface LeafletDisasterMapProps {
   incidents?: SosIncident[];
   heightClass?: string;
   compact?: boolean;
+  focusCoords?: { lat: number; lng: number; zoom?: number } | null;
+  pickPrompt?: string | null;
+  onMapClick?: (coords: { lat: number; lng: number }) => void;
+  draftAlert?: DraftAlertPin | null;
+  draftShelter?: DraftShelterPin | null;
+  onAddShelterNearCoords?: (coords: { lat: number; lng: number; areaName?: string }) => void;
 }
 
 export const LeafletDisasterMap: React.FC<LeafletDisasterMapProps> = ({
@@ -32,10 +59,18 @@ export const LeafletDisasterMap: React.FC<LeafletDisasterMapProps> = ({
   incidents = [],
   heightClass = 'h-[460px]',
   compact = false,
+  focusCoords = null,
+  pickPrompt = null,
+  onMapClick,
+  draftAlert = null,
+  draftShelter = null,
+  onAddShelterNearCoords,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
+  const onMapClickRef = useRef(onMapClick);
+  const initialFitDoneRef = useRef(false);
 
   const [showAlerts, setShowAlerts] = useState(true);
   const [showShelters, setShowShelters] = useState(true);
@@ -47,12 +82,20 @@ export const LeafletDisasterMap: React.FC<LeafletDisasterMapProps> = ({
   const [locError, setLocError] = useState<string | null>(null);
 
   useEffect(() => {
+    onMapClickRef.current = onMapClick;
+  }, [onMapClick]);
+
+  useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    // Default center near Bengaluru / K S Institute of Technology corridor
+    const initialCenter: [number, number] = focusCoords
+      ? [focusCoords.lat, focusCoords.lng]
+      : [12.895, 77.555];
+    const initialZoom = focusCoords?.zoom ?? 12;
+
     const map = L.map(containerRef.current, {
-      center: [12.895, 77.555],
-      zoom: 12,
+      center: initialCenter,
+      zoom: initialZoom,
       zoomControl: true,
     });
 
@@ -63,6 +106,15 @@ export const LeafletDisasterMap: React.FC<LeafletDisasterMapProps> = ({
         maxZoom: 19,
       },
     ).addTo(map);
+
+    map.on('click', (e: L.LeafletMouseEvent) => {
+      if (onMapClickRef.current) {
+        onMapClickRef.current({
+          lat: Number(e.latlng.lat.toFixed(5)),
+          lng: Number(e.latlng.lng.toFixed(5)),
+        });
+      }
+    });
 
     const group = L.layerGroup().addTo(map);
     mapRef.current = map;
@@ -83,8 +135,39 @@ export const LeafletDisasterMap: React.FC<LeafletDisasterMapProps> = ({
       map.remove();
       mapRef.current = null;
       layerGroupRef.current = null;
+      initialFitDoneRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focusCoords) return;
+    if (Number.isFinite(focusCoords.lat) && Number.isFinite(focusCoords.lng)) {
+      map.setView([focusCoords.lat, focusCoords.lng], focusCoords.zoom ?? 13);
+      initialFitDoneRef.current = true;
+    }
+  }, [focusCoords?.lat, focusCoords?.lng, focusCoords?.zoom]);
+
+  const collectAllPoints = (): [number, number][] => {
+    const pts: [number, number][] = [];
+    alerts.forEach((a) => {
+      if (a.geoLat != null && a.geoLng != null) pts.push([a.geoLat, a.geoLng]);
+    });
+    shelters.forEach((s) => pts.push([s.latitude, s.longitude]));
+    reports.forEach((r) => {
+      if (r.latitude != null && r.longitude != null) pts.push([r.latitude, r.longitude]);
+    });
+    incidents.forEach((i) => {
+      if (i.latitude != null && i.longitude != null) pts.push([i.latitude, i.longitude]);
+    });
+    if (draftAlert && Number.isFinite(draftAlert.lat) && Number.isFinite(draftAlert.lng)) {
+      pts.push([draftAlert.lat, draftAlert.lng]);
+    }
+    if (draftShelter && Number.isFinite(draftShelter.lat) && Number.isFinite(draftShelter.lng)) {
+      pts.push([draftShelter.lat, draftShelter.lng]);
+    }
+    return pts;
+  };
 
   useEffect(() => {
     const group = layerGroupRef.current;
@@ -115,6 +198,7 @@ export const LeafletDisasterMap: React.FC<LeafletDisasterMapProps> = ({
             fillColor: a.severity === 'Critical' ? '#EF4444' : '#F59E0B',
             fillOpacity: 0.14,
             weight: 1.5,
+            interactive: false,
           }).addTo(group);
         }
       });
@@ -192,9 +276,49 @@ export const LeafletDisasterMap: React.FC<LeafletDisasterMapProps> = ({
         fillOpacity: 0.95,
       });
       marker.bindTooltip(`${item.title} (${item.subtitle})`);
-      marker.on('click', () => setSelectedItem(item));
+      marker.on('click', (e: L.LeafletMouseEvent) => {
+        L.DomEvent.stopPropagation(e);
+        setSelectedItem(item);
+      });
       marker.addTo(group);
     });
+
+    // Live Draft Alert Zone Preview
+    if (draftAlert && Number.isFinite(draftAlert.lat) && Number.isFinite(draftAlert.lng)) {
+      const isCrit = draftAlert.severity === 'Critical';
+      L.circle([draftAlert.lat, draftAlert.lng], {
+        radius: (draftAlert.radiusKm || 3) * 1000,
+        color: isCrit ? '#B91C1C' : '#D97706',
+        fillColor: isCrit ? '#EF4444' : '#F59E0B',
+        fillOpacity: 0.2,
+        weight: 2,
+        dashArray: '6, 4',
+        interactive: false,
+      }).addTo(group);
+
+      L.circleMarker([draftAlert.lat, draftAlert.lng], {
+        radius: 9,
+        color: '#FFFFFF',
+        weight: 2.5,
+        fillColor: isCrit ? '#B91C1C' : '#D97706',
+        fillOpacity: 1,
+      })
+        .bindTooltip(draftAlert.label || 'Selected Alert Epicenter')
+        .addTo(group);
+    }
+
+    // Live Draft Shelter Pin Preview
+    if (draftShelter && Number.isFinite(draftShelter.lat) && Number.isFinite(draftShelter.lng)) {
+      L.circleMarker([draftShelter.lat, draftShelter.lng], {
+        radius: 9,
+        color: '#FFFFFF',
+        weight: 2.5,
+        fillColor: '#0F766E',
+        fillOpacity: 1,
+      })
+        .bindTooltip(draftShelter.label || 'Selected Shelter Location')
+        .addTo(group);
+    }
 
     if (userLocation) {
       L.circleMarker([userLocation.lat, userLocation.lng], {
@@ -207,7 +331,47 @@ export const LeafletDisasterMap: React.FC<LeafletDisasterMapProps> = ({
         .bindTooltip('Your Current Location')
         .addTo(group);
     }
-  }, [alerts, shelters, reports, incidents, showAlerts, showShelters, showHospitals, showReports, showIncidents, userLocation]);
+
+    if (!initialFitDoneRef.current && !focusCoords) {
+      const pts = collectAllPoints();
+      if (pts.length === 1) {
+        map.setView(pts[0], 13);
+        initialFitDoneRef.current = true;
+      } else if (pts.length > 1) {
+        map.fitBounds(L.latLngBounds(pts), { padding: [36, 36], maxZoom: 14 });
+        initialFitDoneRef.current = true;
+      }
+    }
+  }, [
+    alerts,
+    shelters,
+    reports,
+    incidents,
+    showAlerts,
+    showShelters,
+    showHospitals,
+    showReports,
+    showIncidents,
+    userLocation,
+    draftAlert,
+    draftShelter,
+    focusCoords,
+  ]);
+
+  const handleFitAllPins = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    const pts = collectAllPoints();
+    if (pts.length === 0) {
+      map.setView([12.895, 77.555], 12);
+      return;
+    }
+    if (pts.length === 1) {
+      map.setView(pts[0], 13);
+      return;
+    }
+    map.fitBounds(L.latLngBounds(pts), { padding: [36, 36], maxZoom: 14 });
+  };
 
   const handleLocateMe = () => {
     setLocError(null);
@@ -222,11 +386,16 @@ export const LeafletDisasterMap: React.FC<LeafletDisasterMapProps> = ({
         mapRef.current?.setView([coords.lat, coords.lng], 14);
       },
       () => {
-        setLocError('Location permission denied or unavailable. Map stays centered on default corridor.');
+        setLocError('Location permission denied or unavailable. Pan or zoom anywhere on the map manually.');
       },
       { enableHighAccuracy: true, timeout: 8000 },
     );
   };
+
+  const nearbySheltersForSelectedAlert =
+    selectedItem?.kind === 'alert'
+      ? findNearbyShelters(shelters, selectedItem.lat, selectedItem.lng, 25).slice(0, 3)
+      : [];
 
   return (
     <div className="space-y-3" data-testid="disaster-map-widget">
@@ -243,7 +412,7 @@ export const LeafletDisasterMap: React.FC<LeafletDisasterMapProps> = ({
             </label>
             <label className="inline-flex items-center gap-1.5 cursor-pointer">
               <input type="checkbox" checked={showShelters} onChange={(e) => setShowShelters(e.target.checked)} />
-              <span>Shelters & Relief</span>
+              <span>Shelters & Relief ({shelters.filter((s) => s.category !== 'Hospital' && s.category !== 'Medical Assistance').length})</span>
             </label>
             <label className="inline-flex items-center gap-1.5 cursor-pointer">
               <input type="checkbox" checked={showHospitals} onChange={(e) => setShowHospitals(e.target.checked)} />
@@ -261,14 +430,33 @@ export const LeafletDisasterMap: React.FC<LeafletDisasterMapProps> = ({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={handleLocateMe}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 whitespace-nowrap"
-          >
-            <Crosshair className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
-            <span>My Location</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleFitAllPins}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 whitespace-nowrap"
+            >
+              <LocateFixed className="h-3.5 w-3.5 text-[#0B1F3A]" aria-hidden="true" />
+              <span>Fit All Pins</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleLocateMe}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 whitespace-nowrap"
+            >
+              <Crosshair className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
+              <span>My Location</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {pickPrompt && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-teal-300 bg-teal-50 px-3 py-2 text-xs font-medium text-teal-950"
+        >
+          <span>{pickPrompt}</span>
         </div>
       )}
 
@@ -278,16 +466,41 @@ export const LeafletDisasterMap: React.FC<LeafletDisasterMapProps> = ({
         </p>
       )}
 
-      <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+      <div
+        className={`relative overflow-hidden rounded-xl border border-slate-200 bg-slate-100 ${
+          onMapClick ? 'ring-2 ring-teal-600/30 [&_.leaflet-container]:!cursor-crosshair' : ''
+        }`}
+      >
         <div ref={containerRef} className={`w-full ${heightClass}`} />
       </div>
+
+      {!compact && (
+        <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-600">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-600" aria-hidden="true" />
+            <span>Disaster Alert Zone</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rounded-full bg-teal-700" aria-hidden="true" />
+            <span>Emergency Shelter / Relief Hub</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#0B1F3A]" aria-hidden="true" />
+            <span>Hospital / Medical</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rounded-full bg-violet-600" aria-hidden="true" />
+            <span>Hazard Report</span>
+          </span>
+        </div>
+      )}
 
       {selectedItem && (
         <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs">
           <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2 text-slate-500">
-                <MapPin className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2 text-slate-500">
+                <MapPin className="h-3.5 w-3.5 text-teal-700 shrink-0" aria-hidden="true" />
                 <span>{selectedItem.subtitle}</span>
                 {selectedItem.isDemo && (
                   <>
@@ -298,14 +511,51 @@ export const LeafletDisasterMap: React.FC<LeafletDisasterMapProps> = ({
               </div>
               <h3 className="mt-1 text-sm font-bold text-[#0B1F3A]">{selectedItem.title}</h3>
               <p className="mt-1 text-slate-600">{selectedItem.meta}</p>
-              <p className="mt-2 text-[11px] text-slate-500">
-                Source: {selectedItem.source} · Updated: {new Date(selectedItem.updatedAt).toLocaleString()}
+              <p className="mt-1 font-mono text-[11px] text-slate-500 tabular-nums">
+                Coordinates: {selectedItem.lat.toFixed(5)}, {selectedItem.lng.toFixed(5)} · Source: {selectedItem.source}
               </p>
+
+              {selectedItem.kind === 'alert' && (
+                <div className="mt-3 border-t border-slate-100 pt-2.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-800">
+                      Nearby Shelters within 25 km ({nearbySheltersForSelectedAlert.length})
+                    </span>
+                    {onAddShelterNearCoords && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onAddShelterNearCoords({
+                            lat: selectedItem.lat,
+                            lng: selectedItem.lng,
+                            areaName: selectedItem.meta,
+                          })
+                        }
+                        className="rounded-md bg-[#0F766E] px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap"
+                      >
+                        Add Shelter Nearby
+                      </button>
+                    )}
+                  </div>
+                  {nearbySheltersForSelectedAlert.length > 0 ? (
+                    <ul className="space-y-1 text-slate-600">
+                      {nearbySheltersForSelectedAlert.map(({ shelter, distanceKm }) => (
+                        <li key={shelter.id} className="flex items-center justify-between gap-2 tabular-nums">
+                          <span className="truncate">{shelter.name} ({shelter.availabilityStatus})</span>
+                          <span className="font-mono text-slate-500 shrink-0">{distanceKm} km</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-slate-500">No shelters mapped within 25 km of this alert yet.</p>
+                  )}
+                </div>
+              )}
             </div>
             <button
               type="button"
               onClick={() => setSelectedItem(null)}
-              className="rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50"
+              className="rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50 shrink-0"
             >
               Close
             </button>
