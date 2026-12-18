@@ -49,12 +49,13 @@ async function startServer() {
     }),
   );
 
-  // Rate limiting for API endpoints
+  // Rate limiting for API endpoints (campus NAT-friendly, exempting lightweight health checks)
   const apiLimiter = rateLimit({
     windowMs: 60 * 1000,
-    max: 180,
+    max: 600,
     standardHeaders: true,
     legacyHeaders: false,
+    skip: (req) => req.path === '/health' || req.path === '/auth/bootstrap-status',
     message: { error: 'Too many requests, please wait a moment and try again.', code: 'RATE_LIMITED' },
   });
 

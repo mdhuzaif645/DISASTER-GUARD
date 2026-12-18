@@ -84,6 +84,7 @@ export async function resolveUserFromToken(token: string): Promise<Authenticated
     fullName: profileRow.full_name,
     email: profileRow.email,
     phone: profileRow.phone ?? undefined,
+    phoneVerified: false,
     preferredLanguage: profileRow.preferred_language ?? 'en',
     city: profileRow.city ?? undefined,
     address: profileRow.address ?? undefined,

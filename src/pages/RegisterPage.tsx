@@ -1,38 +1,48 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Eye, EyeOff, Shield } from 'lucide-react';
+import { LanguageSelector } from '../components/LanguageSelector';
 import { useAuth } from '../context/AuthContext';
+import { isValidPhoneInput } from '../lib/rules';
 import { ApiError, apiRequest } from '../services/api';
 
-const registerFormSchema = z
-  .object({
-    fullName: z.string().trim().min(2, 'Full name is required (min 2 characters)'),
-    email: z.string().trim().email('Valid email address required'),
-    phone: z.string().trim().min(7, 'Valid phone number required'),
-    password: z.string().min(8, 'Password must be at least 8 characters'),
-    confirmPassword: z.string().min(8, 'Please confirm your password'),
-    preferredLanguage: z.enum(['en', 'kn', 'hi']),
-    city: z.string().trim().optional(),
-    address: z.string().trim().optional(),
-    privacyConsent: z.boolean().refine((val) => val === true, {
-      message: 'You must agree to the privacy policy to register',
-    }),
-  })
-  .refine((data) => data.password === data.confirmPassword, {
-    message: 'Passwords do not match',
-    path: ['confirmPassword'],
-  });
-
-type RegisterValues = z.infer<typeof registerFormSchema>;
-
 export const RegisterPage: React.FC = () => {
-  const { t } = useAuth();
+  const { t, language } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const registerFormSchema = useMemo(
+    () =>
+      z
+        .object({
+          fullName: z.string().trim().min(2, t.auth.fullNameMinError),
+          email: z.string().trim().email(t.auth.validEmailError),
+          phone: z
+            .string()
+            .trim()
+            .max(24)
+            .refine((val) => isValidPhoneInput(val), { message: t.auth.phoneInvalidError }),
+          password: z.string().min(8, t.auth.passwordMinError),
+          confirmPassword: z.string().min(8, t.auth.passwordMinError),
+          preferredLanguage: z.enum(['en', 'kn', 'hi']),
+          city: z.string().trim().optional(),
+          address: z.string().trim().optional(),
+          privacyConsent: z.boolean().refine((val) => val === true, {
+            message: t.auth.privacyConsentError,
+          }),
+        })
+        .refine((data) => data.password === data.confirmPassword, {
+          message: t.auth.passwordMismatchError,
+          path: ['confirmPassword'],
+        }),
+    [t],
+  );
+
+  type RegisterValues = z.infer<typeof registerFormSchema>;
 
   const {
     register,
@@ -41,7 +51,8 @@ export const RegisterPage: React.FC = () => {
   } = useForm<RegisterValues>({
     resolver: zodResolver(registerFormSchema),
     defaultValues: {
-      preferredLanguage: 'en',
+      phone: '',
+      preferredLanguage: language,
       privacyConsent: false,
     },
   });
@@ -55,7 +66,7 @@ export const RegisterPage: React.FC = () => {
         body: JSON.stringify({
           fullName: values.fullName,
           email: values.email,
-          phone: values.phone,
+          phone: values.phone || '',
           password: values.password,
           preferredLanguage: values.preferredLanguage,
           city: values.city,
@@ -65,20 +76,23 @@ export const RegisterPage: React.FC = () => {
       });
       setSuccessMsg(res.message);
     } catch (err) {
-      setServerError(err instanceof ApiError ? err.message : 'Registration failed.');
+      setServerError(err instanceof ApiError ? err.message : t.auth.registrationFailedFallback);
     }
   };
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 px-4 py-8 sm:px-6">
       <div className="mx-auto max-w-2xl">
-        <div className="mb-6 flex items-center justify-between">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <Link to="/" className="text-xs font-medium text-slate-600 hover:text-[#0B1F3A]">
-            ← Back to Home
+            {t.common.backToHome}
           </Link>
-          <Link to="/login" className="text-xs font-semibold text-teal-800 hover:underline">
-            Already registered? Sign In
-          </Link>
+          <div className="flex items-center gap-3">
+            <LanguageSelector compact />
+            <Link to="/login" className="text-xs font-semibold text-teal-800 hover:underline">
+              {t.auth.alreadyRegistered}
+            </Link>
+          </div>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-6 sm:p-8">
@@ -89,16 +103,12 @@ export const RegisterPage: React.FC = () => {
             <div>
               <p className="text-xs font-semibold text-teal-800">{t.institutionName}</p>
               <h1 className="font-display text-xl font-bold text-[#0B1F3A]">
-                Citizen Registration — {t.brandName}
+                {t.auth.registerHeading} — {t.brandName}
               </h1>
             </div>
           </div>
 
-          <p className="mt-4 text-xs text-slate-600">
-            Public registration creates Citizen accounts only. Emergency Responder, Government
-            Official, and System Administrator accounts are provisioned by an authorized System
-            Administrator.
-          </p>
+          <p className="mt-4 text-xs text-slate-600">{t.auth.registerPolicyNote}</p>
 
           {serverError && (
             <div role="alert" className="mt-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-900">
@@ -114,7 +124,7 @@ export const RegisterPage: React.FC = () => {
                 <span>{successMsg}</span>
               </div>
               <Link to="/login" className="mt-2 inline-block font-semibold text-teal-800 underline">
-                Proceed to Citizen Login →
+                {t.auth.proceedCitizenLogin}
               </Link>
             </div>
           )}
@@ -123,7 +133,7 @@ export const RegisterPage: React.FC = () => {
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="reg-name" className="block text-xs font-semibold text-slate-700">
-                  Full Name *
+                  {t.auth.fullNameLabel}
                 </label>
                 <input
                   id="reg-name"
@@ -135,9 +145,14 @@ export const RegisterPage: React.FC = () => {
               </div>
 
               <div>
-                <label htmlFor="reg-phone" className="block text-xs font-semibold text-slate-700">
-                  Phone Number *
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="reg-phone" className="block text-xs font-semibold text-slate-700">
+                    {t.auth.mobileLabel}
+                  </label>
+                  <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                    {t.auth.mobileUnverifiedBadge}
+                  </span>
+                </div>
                 <input
                   id="reg-phone"
                   type="tel"
@@ -145,6 +160,7 @@ export const RegisterPage: React.FC = () => {
                   {...register('phone')}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
+                <p className="mt-1 text-[11px] text-slate-500">{t.auth.mobileUnverifiedHint}</p>
                 {errors.phone && <p className="mt-1 text-xs text-red-700">{errors.phone.message}</p>}
               </div>
             </div>
@@ -152,7 +168,7 @@ export const RegisterPage: React.FC = () => {
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="reg-email" className="block text-xs font-semibold text-slate-700">
-                  Email Address *
+                  {t.auth.emailLabel} *
                 </label>
                 <input
                   id="reg-email"
@@ -165,7 +181,7 @@ export const RegisterPage: React.FC = () => {
 
               <div>
                 <label htmlFor="reg-lang" className="block text-xs font-semibold text-slate-700">
-                  Preferred Language *
+                  {t.auth.preferredLanguageLabel}
                 </label>
                 <select
                   id="reg-lang"
@@ -182,7 +198,7 @@ export const RegisterPage: React.FC = () => {
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="reg-password" className="block text-xs font-semibold text-slate-700">
-                  Password *
+                  {t.auth.passwordLabel} *
                 </label>
                 <div className="relative mt-1">
                   <input
@@ -194,7 +210,7 @@ export const RegisterPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowPassword((p) => !p)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-label={showPassword ? t.auth.hidePassword : t.auth.showPassword}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -205,7 +221,7 @@ export const RegisterPage: React.FC = () => {
 
               <div>
                 <label htmlFor="reg-confirm" className="block text-xs font-semibold text-slate-700">
-                  Confirm Password *
+                  {t.auth.confirmPasswordLabel}
                 </label>
                 <input
                   id="reg-confirm"
@@ -222,7 +238,7 @@ export const RegisterPage: React.FC = () => {
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="reg-city" className="block text-xs font-semibold text-slate-700">
-                  City / District (Optional)
+                  {t.auth.cityOptionalLabel}
                 </label>
                 <input
                   id="reg-city"
@@ -235,7 +251,7 @@ export const RegisterPage: React.FC = () => {
 
               <div>
                 <label htmlFor="reg-address" className="block text-xs font-semibold text-slate-700">
-                  Neighborhood / Address (Optional)
+                  {t.auth.addressOptionalLabel}
                 </label>
                 <input
                   id="reg-address"
@@ -253,10 +269,7 @@ export const RegisterPage: React.FC = () => {
                   {...register('privacyConsent')}
                   className="mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-700"
                 />
-                <span>
-                  I consent to DisasterGuard collecting my contact and optional location details solely
-                  for disaster preparedness, emergency SOS coordination, and family safety notifications.
-                </span>
+                <span>{t.auth.privacyConsentText}</span>
               </label>
               {errors.privacyConsent && (
                 <p className="mt-1 text-xs text-red-700">{errors.privacyConsent.message}</p>
@@ -268,7 +281,7 @@ export const RegisterPage: React.FC = () => {
               disabled={isSubmitting}
               className="w-full rounded-lg bg-[#0B1F3A] py-2.5 text-sm font-semibold text-white hover:bg-[#132F54] disabled:opacity-60"
             >
-              {isSubmitting ? 'Creating Citizen Account...' : 'Create Citizen Account'}
+              {isSubmitting ? t.auth.creatingAccount : t.auth.createCitizenAccount}
             </button>
           </form>
         </div>

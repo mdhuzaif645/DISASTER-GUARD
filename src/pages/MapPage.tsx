@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Building2, List, Map as MapIcon, Plus } from 'lucide-react';
+import { AlertTriangle, Building2, List, Map as MapIcon, Plus, Search } from 'lucide-react';
 import { LeafletDisasterMap } from '../components/LeafletDisasterMap';
+import { SeverityText, StatusText } from '../components/SeverityLabel';
 import { useAuth } from '../context/AuthContext';
+import { translateCategory } from '../i18n/translations';
 import { offsetCoordinatesKm } from '../lib/rules';
 import { apiRequest } from '../services/api';
 import type {
@@ -44,7 +46,7 @@ type CreateMode = 'none' | 'alert' | 'shelter';
 type PickTarget = 'alert' | 'shelter';
 
 export const MapPage: React.FC = () => {
-  const { isDemo, user } = useAuth();
+  const { isDemo, user, t } = useAuth();
   const [searchParams] = useSearchParams();
 
   const [viewMode, setViewMode] = useState<'map' | 'list'>('map');
@@ -52,6 +54,10 @@ export const MapPage: React.FC = () => {
   const [shelters, setShelters] = useState<ShelterResource[]>([]);
   const [reports, setReports] = useState<CommunityReport[]>([]);
   const [incidents, setIncidents] = useState<SosIncident[]>([]);
+
+  // Search & unified category filter
+  const [searchQuery, setSearchQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('all');
 
   const isOfficial = user?.role === 'government_official';
   const [createMode, setCreateMode] = useState<CreateMode>('none');
@@ -73,7 +79,7 @@ export const MapPage: React.FC = () => {
   const [alertRadiusKm, setAlertRadiusKm] = useState('5');
   const [includeNearbyShelter, setIncludeNearbyShelter] = useState(true);
 
-  // Shelter creation fields (shared between standalone Add Shelter & paired with Alert)
+  // Shelter creation fields
   const [shelterName, setShelterName] = useState('');
   const [shelterCat, setShelterCat] = useState<ShelterCategory>('Emergency Shelter');
   const [shelterAddr, setShelterAddr] = useState('');
@@ -112,6 +118,45 @@ export const MapPage: React.FC = () => {
     void loadMapData();
   }, [loadMapData]);
 
+  const filteredAlerts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return alerts.filter((a) => {
+      const catMatch = categoryFilter === 'all' || a.category === categoryFilter;
+      const textMatch =
+        !q ||
+        a.title.toLowerCase().includes(q) ||
+        a.affectedArea.toLowerCase().includes(q) ||
+        a.category.toLowerCase().includes(q);
+      return catMatch && textMatch;
+    });
+  }, [alerts, searchQuery, categoryFilter]);
+
+  const filteredShelters = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return shelters.filter((s) => {
+      const catMatch = categoryFilter === 'all' || s.category === categoryFilter;
+      const textMatch =
+        !q ||
+        s.name.toLowerCase().includes(q) ||
+        s.address.toLowerCase().includes(q) ||
+        s.category.toLowerCase().includes(q);
+      return catMatch && textMatch;
+    });
+  }, [shelters, searchQuery, categoryFilter]);
+
+  const filteredReports = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return reports.filter((r) => {
+      const catMatch = categoryFilter === 'all' || r.category === categoryFilter;
+      const textMatch =
+        !q ||
+        r.category.toLowerCase().includes(q) ||
+        r.locationText.toLowerCase().includes(q) ||
+        r.description.toLowerCase().includes(q);
+      return catMatch && textMatch;
+    });
+  }, [reports, searchQuery, categoryFilter]);
+
   const startAlertCreation = () => {
     setErrorMessage(null);
     setStatusMessage(null);
@@ -131,7 +176,7 @@ export const MapPage: React.FC = () => {
       setShelterLat(String(nearby.lat));
       setShelterLng(String(nearby.lng));
       if (preset.areaName && !shelterAddr) {
-        setShelterAddr(`Near ${preset.areaName}`);
+        setShelterAddr(preset.areaName);
       }
     }
   };
@@ -201,7 +246,7 @@ export const MapPage: React.FC = () => {
             sourceName: 'Government Official Map Entry',
           }),
         });
-        shelterNote = ` and added nearby shelter "${shelterName.trim()}"`;
+        shelterNote = ` + ${shelterName.trim()}`;
         setShelterName('');
         setShelterAddr('');
       }
@@ -212,12 +257,9 @@ export const MapPage: React.FC = () => {
       setAlertDesc('');
       setAlertInstr('');
       setStatusMessage(
-        `Disaster alert published on map${shelterNote}.${
-          alertRes.notifiedCitizens
-            ? ` Notified ${alertRes.notifiedCitizens} citizen account(s).`
-            : ''
-        }`,
+        `${t.alertsPage.publishAlertBtn}: ${alertRes.notifiedCitizens ?? 0} ${t.alertsPage.notifiedCitizensNote}${shelterNote}`,
       );
+      window.dispatchEvent(new Event('disasterguard:notifications-updated'));
       await loadMapData();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Unable to create alert on map.');
@@ -253,7 +295,7 @@ export const MapPage: React.FC = () => {
       setCreateMode('none');
       setShelterName('');
       setShelterAddr('');
-      setStatusMessage(`Added shelter "${createdName}" onto the Disaster Map.`);
+      setStatusMessage(`${t.mapPage.saveShelterPinBtn}: ${createdName}`);
       await loadMapData();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Unable to add shelter on map.');
@@ -271,23 +313,18 @@ export const MapPage: React.FC = () => {
   const pickPrompt =
     createMode === 'alert'
       ? pickTarget === 'alert'
-        ? 'Click anywhere on the map to place the disaster alert zone (currently editing Alert Center).'
-        : 'Click anywhere on the map to position the nearby emergency shelter.'
+        ? t.alertsPage.pickAlertPrompt
+        : t.alertsPage.pickShelterPrompt
       : createMode === 'shelter'
-        ? 'Click anywhere on the map to drop the shelter or relief facility marker.'
+        ? t.alertsPage.pickShelterPrompt
         : null;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-[#0B1F3A]">
-            Interactive Disaster & Resource Map
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Live street map of disaster zones, emergency shelters, hospitals, and verified hazard
-            reports.
-          </p>
+          <h1 className="font-display text-2xl font-bold text-[#0B1F3A]">{t.mapPage.title}</h1>
+          <p className="mt-1 text-sm text-slate-600">{t.mapPage.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -303,7 +340,9 @@ export const MapPage: React.FC = () => {
                 }`}
               >
                 <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{createMode === 'alert' ? 'Close Alert Pinning' : 'Pin Alert on Map'}</span>
+                <span>
+                  {createMode === 'alert' ? t.mapPage.closeAlertPinning : t.mapPage.pinAlertBtn}
+                </span>
               </button>
               <button
                 type="button"
@@ -319,7 +358,9 @@ export const MapPage: React.FC = () => {
                 }`}
               >
                 <Building2 className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
-                <span>{createMode === 'shelter' ? 'Close Shelter Pinning' : 'Add Shelter on Map'}</span>
+                <span>
+                  {createMode === 'shelter' ? t.mapPage.closeShelterPinning : t.mapPage.addShelterBtn}
+                </span>
               </button>
             </>
           )}
@@ -333,7 +374,7 @@ export const MapPage: React.FC = () => {
               }`}
             >
               <MapIcon className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Map View</span>
+              <span>{t.mapPage.mapViewBtn}</span>
             </button>
             <button
               type="button"
@@ -346,10 +387,39 @@ export const MapPage: React.FC = () => {
               }`}
             >
               <List className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>List View</span>
+              <span>{t.mapPage.listViewBtn}</span>
             </button>
           </div>
         </div>
+      </div>
+
+      {/* Unified Map / List Search & Category Filter */}
+      <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-3">
+        <div className="relative sm:col-span-2">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" aria-hidden="true" />
+          <input
+            type="search"
+            aria-label={t.common.search}
+            placeholder={t.mapPage.searchPlaceholder}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2 text-xs sm:text-sm"
+          />
+        </div>
+        <select
+          aria-label={t.common.category}
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm"
+        >
+          <option value="all">{t.mapPage.allCategoriesFilter}</option>
+          {SHELTER_CATEGORIES.map((c) => (
+            <option key={c} value={c}>{translateCategory(t, c)}</option>
+          ))}
+          {ALERT_CATEGORIES.map((c) => (
+            <option key={c} value={c}>{translateCategory(t, c)}</option>
+          ))}
+        </select>
       </div>
 
       {statusMessage && (
@@ -374,9 +444,9 @@ export const MapPage: React.FC = () => {
         <div className={isOfficial && createMode !== 'none' ? 'grid gap-6 lg:grid-cols-12 items-start' : ''}>
           <div className={isOfficial && createMode !== 'none' ? 'lg:col-span-7 min-w-0' : ''}>
             <LeafletDisasterMap
-              alerts={alerts}
-              shelters={shelters}
-              reports={reports}
+              alerts={filteredAlerts}
+              shelters={filteredShelters}
+              reports={filteredReports}
               incidents={incidents}
               heightClass={isOfficial && createMode !== 'none' ? 'h-[560px]' : 'h-[540px]'}
               focusCoords={focusCoords}
@@ -389,7 +459,7 @@ export const MapPage: React.FC = () => {
                       lng: parsedAlertLng,
                       radiusKm: Number.isFinite(parsedAlertRadius) ? parsedAlertRadius : 5,
                       severity: alertSeverity,
-                      label: alertTitle || 'Draft Disaster Alert Center',
+                      label: alertTitle || t.alertsPage.draftAlertLabel,
                     }
                   : null
               }
@@ -400,7 +470,7 @@ export const MapPage: React.FC = () => {
                   ? {
                       lat: parsedShelterLat,
                       lng: parsedShelterLng,
-                      label: shelterName || 'Draft Nearby Shelter',
+                      label: shelterName || t.alertsPage.draftShelterLabel,
                     }
                   : null
               }
@@ -416,11 +486,9 @@ export const MapPage: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                 <div>
                   <h2 className="font-display text-base font-bold text-[#0B1F3A]">
-                    Create Disaster Alert on Map
+                    {t.mapPage.createAlertHeading}
                   </h2>
-                  <p className="text-xs text-slate-600">
-                    Click the map to place the disaster zone and optional nearby shelter.
-                  </p>
+                  <p className="text-xs text-slate-600">{t.mapPage.createAlertSub}</p>
                 </div>
                 {includeNearbyShelter && (
                   <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 text-xs">
@@ -431,7 +499,7 @@ export const MapPage: React.FC = () => {
                         pickTarget === 'alert' ? 'bg-white text-[#0B1F3A] shadow-sm' : 'text-slate-600'
                       }`}
                     >
-                      Pick Alert
+                      {t.mapPage.pickAlertBtn}
                     </button>
                     <button
                       type="button"
@@ -440,7 +508,7 @@ export const MapPage: React.FC = () => {
                         pickTarget === 'shelter' ? 'bg-white text-[#0F766E] shadow-sm' : 'text-slate-600'
                       }`}
                     >
-                      Pick Shelter
+                      {t.mapPage.pickShelterBtn}
                     </button>
                   </div>
                 )}
@@ -449,13 +517,12 @@ export const MapPage: React.FC = () => {
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <label htmlFor="map-alert-title" className="block text-xs font-semibold text-slate-700">
-                    Alert Title *
+                    {t.alertsPage.alertTitleLabel}
                   </label>
                   <input
                     id="map-alert-title"
                     required
                     minLength={5}
-                    placeholder="e.g., Flash Flood Warning — Koramangala"
                     value={alertTitle}
                     onChange={(e) => setAlertTitle(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm"
@@ -463,7 +530,7 @@ export const MapPage: React.FC = () => {
                 </div>
                 <div>
                   <label htmlFor="map-alert-cat" className="block text-xs font-semibold text-slate-700">
-                    Category *
+                    {t.alertsPage.categoryLabel}
                   </label>
                   <select
                     id="map-alert-cat"
@@ -472,13 +539,13 @@ export const MapPage: React.FC = () => {
                     className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm"
                   >
                     {ALERT_CATEGORIES.map((c) => (
-                      <option key={c} value={c}>{c}</option>
+                      <option key={c} value={c}>{translateCategory(t, c)}</option>
                     ))}
                   </select>
                 </div>
                 <div>
                   <label htmlFor="map-alert-sev" className="block text-xs font-semibold text-slate-700">
-                    Severity *
+                    {t.alertsPage.severityLabel}
                   </label>
                   <select
                     id="map-alert-sev"
@@ -487,20 +554,19 @@ export const MapPage: React.FC = () => {
                     className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm"
                   >
                     {ALERT_SEVERITIES.map((s) => (
-                      <option key={s} value={s}>{s}</option>
+                      <option key={s} value={s}>{t.enums.severity[s]}</option>
                     ))}
                   </select>
                 </div>
 
                 <div>
                   <label htmlFor="map-alert-area" className="block text-xs font-semibold text-slate-700">
-                    Affected Area *
+                    {t.alertsPage.affectedAreaLabel}
                   </label>
                   <input
                     id="map-alert-area"
                     required
                     minLength={3}
-                    placeholder="Neighborhood or district"
                     value={alertArea}
                     onChange={(e) => setAlertArea(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm"
@@ -508,7 +574,7 @@ export const MapPage: React.FC = () => {
                 </div>
                 <div>
                   <label htmlFor="map-alert-radius" className="block text-xs font-semibold text-slate-700">
-                    Radius (km)
+                    {t.alertsPage.radiusKmLabel}
                   </label>
                   <input
                     id="map-alert-radius"
@@ -524,7 +590,7 @@ export const MapPage: React.FC = () => {
 
                 <div className="sm:col-span-2">
                   <label htmlFor="map-alert-source" className="block text-xs font-semibold text-slate-700">
-                    Issuing Agency *
+                    {t.alertsPage.sourceAgencyLabel}
                   </label>
                   <input
                     id="map-alert-source"
@@ -537,7 +603,7 @@ export const MapPage: React.FC = () => {
 
                 <div className="sm:col-span-2">
                   <label htmlFor="map-alert-desc" className="block text-xs font-semibold text-slate-700">
-                    Situation Description *
+                    {t.alertsPage.descriptionLabel}
                   </label>
                   <textarea
                     id="map-alert-desc"
@@ -551,7 +617,7 @@ export const MapPage: React.FC = () => {
                 </div>
                 <div className="sm:col-span-2">
                   <label htmlFor="map-alert-instr" className="block text-xs font-semibold text-slate-700">
-                    Citizen Safety Instructions *
+                    {t.alertsPage.safetyInstructionsLabel}
                   </label>
                   <textarea
                     id="map-alert-instr"
@@ -566,7 +632,7 @@ export const MapPage: React.FC = () => {
 
                 <div>
                   <label htmlFor="map-alert-lat" className="block text-xs font-semibold text-slate-700">
-                    Alert Latitude *
+                    {t.alertsPage.mapLatLabel}
                   </label>
                   <input
                     id="map-alert-lat"
@@ -580,7 +646,7 @@ export const MapPage: React.FC = () => {
                 </div>
                 <div>
                   <label htmlFor="map-alert-lng" className="block text-xs font-semibold text-slate-700">
-                    Alert Longitude *
+                    {t.alertsPage.mapLngLabel}
                   </label>
                   <input
                     id="map-alert-lng"
@@ -610,7 +676,7 @@ export const MapPage: React.FC = () => {
                         }
                       }}
                     />
-                    <span>Also create a nearby Emergency Shelter / Relief Hub</span>
+                    <span>{t.alertsPage.alsoCreateShelter}</span>
                   </label>
                 </div>
               </div>
@@ -619,26 +685,25 @@ export const MapPage: React.FC = () => {
                 <div className="border-t border-slate-200 pt-3 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-[#0F766E]">
-                      Nearby Shelter (~1.2 km offset)
+                      {t.mapPage.nearbyShelterOffsetTitle}
                     </span>
                     <button
                       type="button"
                       onClick={() => setPickTarget('shelter')}
                       className="text-xs font-medium text-teal-800 hover:underline"
                     >
-                      Reposition shelter on map →
+                      {t.mapPage.repositionShelterBtn}
                     </button>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="sm:col-span-2">
                       <label htmlFor="map-paired-shelter-name" className="block text-xs font-semibold text-slate-700">
-                        Shelter / Facility Name *
+                        {t.alertsPage.shelterNameLabel}
                       </label>
                       <input
                         id="map-paired-shelter-name"
                         required={includeNearbyShelter}
                         minLength={3}
-                        placeholder="e.g., Koramangala Civic Relief Hall"
                         value={shelterName}
                         onChange={(e) => setShelterName(e.target.value)}
                         className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
@@ -646,7 +711,7 @@ export const MapPage: React.FC = () => {
                     </div>
                     <div>
                       <label htmlFor="map-paired-shelter-cat" className="block text-xs font-semibold text-slate-700">
-                        Facility Type
+                        {t.alertsPage.facilityCategoryLabel}
                       </label>
                       <select
                         id="map-paired-shelter-cat"
@@ -655,13 +720,13 @@ export const MapPage: React.FC = () => {
                         className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
                       >
                         {SHELTER_CATEGORIES.map((c) => (
-                          <option key={c} value={c}>{c}</option>
+                          <option key={c} value={c}>{translateCategory(t, c)}</option>
                         ))}
                       </select>
                     </div>
                     <div>
                       <label htmlFor="map-paired-shelter-cap" className="block text-xs font-semibold text-slate-700">
-                        Capacity
+                        {t.alertsPage.capacityLabel}
                       </label>
                       <input
                         id="map-paired-shelter-cap"
@@ -674,13 +739,12 @@ export const MapPage: React.FC = () => {
                     </div>
                     <div className="sm:col-span-2">
                       <label htmlFor="map-paired-shelter-addr" className="block text-xs font-semibold text-slate-700">
-                        Shelter Address *
+                        {t.alertsPage.shelterAddressLabel}
                       </label>
                       <input
                         id="map-paired-shelter-addr"
                         required={includeNearbyShelter}
                         minLength={4}
-                        placeholder="Street address or landmark near alert"
                         value={shelterAddr}
                         onChange={(e) => setShelterAddr(e.target.value)}
                         className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
@@ -688,7 +752,7 @@ export const MapPage: React.FC = () => {
                     </div>
                     <div>
                       <label htmlFor="map-paired-shelter-lat" className="block text-xs font-semibold text-slate-700">
-                        Shelter Lat
+                        {t.alertsPage.shelterLatLabel}
                       </label>
                       <input
                         id="map-paired-shelter-lat"
@@ -701,7 +765,7 @@ export const MapPage: React.FC = () => {
                     </div>
                     <div>
                       <label htmlFor="map-paired-shelter-lng" className="block text-xs font-semibold text-slate-700">
-                        Shelter Lng
+                        {t.alertsPage.shelterLngLabel}
                       </label>
                       <input
                         id="map-paired-shelter-lng"
@@ -722,7 +786,7 @@ export const MapPage: React.FC = () => {
                   onClick={() => setCreateMode('none')}
                   className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
-                  Cancel
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
@@ -730,10 +794,10 @@ export const MapPage: React.FC = () => {
                   className="rounded-lg bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
                 >
                   {saving
-                    ? 'Publishing...'
+                    ? t.alertsPage.publishing
                     : includeNearbyShelter
-                      ? 'Publish Alert & Nearby Shelter'
-                      : 'Publish Alert on Map'}
+                      ? t.mapPage.publishAlertAndShelterBtn
+                      : t.mapPage.publishAlertOnMapBtn}
                 </button>
               </div>
             </form>
@@ -746,23 +810,20 @@ export const MapPage: React.FC = () => {
             >
               <div className="border-b border-slate-100 pb-3">
                 <h2 className="font-display text-base font-bold text-[#0B1F3A]">
-                  Add Shelter / Relief Facility on Map
+                  {t.mapPage.addShelterHeading}
                 </h2>
-                <p className="text-xs text-slate-600">
-                  Click anywhere on the map (or near any active alert zone) to place this shelter.
-                </p>
+                <p className="text-xs text-slate-600">{t.mapPage.addShelterSub}</p>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <label htmlFor="map-shelter-name" className="block text-xs font-semibold text-slate-700">
-                    Facility Name *
+                    {t.sheltersPage.facilityNameLabel}
                   </label>
                   <input
                     id="map-shelter-name"
                     required
                     minLength={3}
-                    placeholder="e.g., Ward 184 Emergency Shelter"
                     value={shelterName}
                     onChange={(e) => setShelterName(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm"
@@ -770,7 +831,7 @@ export const MapPage: React.FC = () => {
                 </div>
                 <div>
                   <label htmlFor="map-shelter-cat" className="block text-xs font-semibold text-slate-700">
-                    Category *
+                    {t.sheltersPage.categoryLabel}
                   </label>
                   <select
                     id="map-shelter-cat"
@@ -779,13 +840,13 @@ export const MapPage: React.FC = () => {
                     className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm"
                   >
                     {SHELTER_CATEGORIES.map((c) => (
-                      <option key={c} value={c}>{c}</option>
+                      <option key={c} value={c}>{translateCategory(t, c)}</option>
                     ))}
                   </select>
                 </div>
                 <div>
                   <label htmlFor="map-shelter-phone" className="block text-xs font-semibold text-slate-700">
-                    Contact Phone *
+                    {t.sheltersPage.contactPhoneLabel}
                   </label>
                   <input
                     id="map-shelter-phone"
@@ -797,13 +858,12 @@ export const MapPage: React.FC = () => {
                 </div>
                 <div className="sm:col-span-2">
                   <label htmlFor="map-shelter-addr" className="block text-xs font-semibold text-slate-700">
-                    Full Street Address *
+                    {t.sheltersPage.fullAddressLabel}
                   </label>
                   <input
                     id="map-shelter-addr"
                     required
                     minLength={4}
-                    placeholder="Street address or landmark"
                     value={shelterAddr}
                     onChange={(e) => setShelterAddr(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm"
@@ -811,7 +871,7 @@ export const MapPage: React.FC = () => {
                 </div>
                 <div>
                   <label htmlFor="map-shelter-cap" className="block text-xs font-semibold text-slate-700">
-                    Capacity *
+                    {t.sheltersPage.capacityLabel}
                   </label>
                   <input
                     id="map-shelter-cap"
@@ -826,7 +886,7 @@ export const MapPage: React.FC = () => {
                 <div className="hidden sm:block" />
                 <div>
                   <label htmlFor="map-shelter-lat" className="block text-xs font-semibold text-slate-700">
-                    Latitude *
+                    {t.sheltersPage.latLabel}
                   </label>
                   <input
                     id="map-shelter-lat"
@@ -840,7 +900,7 @@ export const MapPage: React.FC = () => {
                 </div>
                 <div>
                   <label htmlFor="map-shelter-lng" className="block text-xs font-semibold text-slate-700">
-                    Longitude *
+                    {t.sheltersPage.lngLabel}
                   </label>
                   <input
                     id="map-shelter-lng"
@@ -860,7 +920,7 @@ export const MapPage: React.FC = () => {
                   onClick={() => setCreateMode('none')}
                   className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
-                  Cancel
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
@@ -868,7 +928,7 @@ export const MapPage: React.FC = () => {
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{saving ? 'Saving...' : 'Save Shelter Pin'}</span>
+                  <span>{saving ? t.common.saving : t.mapPage.saveShelterPinBtn}</span>
                 </button>
               </div>
             </form>
@@ -878,38 +938,47 @@ export const MapPage: React.FC = () => {
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="rounded-xl border border-slate-200 bg-white p-5">
             <h2 className="font-display text-base font-bold text-[#0B1F3A]">
-              Shelters & Medical Facilities ({shelters.length})
+              {t.mapPage.listSheltersHeading} ({filteredShelters.length})
             </h2>
             <ul className="mt-3 divide-y divide-slate-100 text-xs">
-              {shelters.map((s) => (
-                <li key={s.id} className="py-3">
-                  <div className="font-semibold text-slate-900">{s.name}</div>
-                  <div className="mt-0.5 text-slate-600">
-                    {s.category} · {s.availabilityStatus} · {s.address}
+              {filteredShelters.map((s) => (
+                <li key={s.id} className="py-3 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-semibold text-slate-900">{s.name}</div>
+                    <div className="mt-0.5 text-slate-600">
+                      {translateCategory(t, s.category)} · {s.address}
+                    </div>
                   </div>
+                  <StatusText status={s.availabilityStatus} />
                 </li>
               ))}
             </ul>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-5">
             <h2 className="font-display text-base font-bold text-[#0B1F3A]">
-              Mapped Alerts & Reports ({alerts.length + reports.length})
+              {t.mapPage.listAlertsReportsHeading} ({filteredAlerts.length + filteredReports.length})
             </h2>
             <ul className="mt-3 divide-y divide-slate-100 text-xs">
-              {alerts.map((a) => (
-                <li key={a.id} className="py-3">
-                  <div className="font-semibold text-slate-900">{a.title}</div>
-                  <div className="mt-0.5 text-slate-600">
-                    {a.severity} · {a.affectedArea}
+              {filteredAlerts.map((a) => (
+                <li key={a.id} className="py-3 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-semibold text-slate-900">{a.title}</div>
+                    <div className="mt-0.5 text-slate-600">
+                      {translateCategory(t, a.category)} · {a.affectedArea}
+                    </div>
                   </div>
+                  <SeverityText severity={a.severity} />
                 </li>
               ))}
-              {reports.map((r) => (
-                <li key={r.id} className="py-3">
-                  <div className="font-semibold text-slate-900">{r.category}</div>
-                  <div className="mt-0.5 text-slate-600">
-                    {r.status} · {r.locationText}
+              {filteredReports.map((r) => (
+                <li key={r.id} className="py-3 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-semibold text-slate-900">
+                      {translateCategory(t, r.category)}
+                    </div>
+                    <div className="mt-0.5 text-slate-600">{r.locationText}</div>
                   </div>
+                  <StatusText status={r.status} />
                 </li>
               ))}
             </ul>

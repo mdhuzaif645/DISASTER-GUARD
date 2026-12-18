@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Building2, ExternalLink, MapPin, Plus, Search } from 'lucide-react';
 import { LeafletDisasterMap } from '../components/LeafletDisasterMap';
 import { StatusText } from '../components/SeverityLabel';
 import { useAuth } from '../context/AuthContext';
+import { translateCategory } from '../i18n/translations';
 import { offsetCoordinatesKm } from '../lib/rules';
 import { apiRequest } from '../services/api';
 import type {
@@ -23,14 +24,23 @@ const CATEGORIES: ShelterCategory[] = [
   'Rescue Support',
 ];
 
+const AVAILABILITY_STATUSES: AvailabilityStatus[] = [
+  'Open',
+  'Limited',
+  'Full',
+  'Closed',
+  'Unverified',
+];
+
 export const SheltersPage: React.FC = () => {
-  const { user, isDemo } = useAuth();
+  const { user, isDemo, t } = useAuth();
   const [searchParams] = useSearchParams();
   const [shelters, setShelters] = useState<ShelterResource[]>([]);
   const [alerts, setAlerts] = useState<DisasterAlert[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [availabilityFilter, setAvailabilityFilter] = useState('all');
   const [showMap, setShowMap] = useState(false);
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -66,7 +76,7 @@ export const SheltersPage: React.FC = () => {
       const nearby = offsetCoordinatesKm(pLat, pLng, 0.9, 0.9);
       setNewLat(String(nearby.lat));
       setNewLng(String(nearby.lng));
-      if (pArea) setNewAddr(`Near ${pArea}`);
+      if (pArea) setNewAddr(pArea);
       setFocusCoords({ lat: pLat, lng: pLng, zoom: 13 });
       setShowAddForm(true);
     }
@@ -95,6 +105,11 @@ export const SheltersPage: React.FC = () => {
   useEffect(() => {
     void loadShelters();
   }, [loadShelters]);
+
+  const visibleShelters = useMemo(() => {
+    if (availabilityFilter === 'all') return shelters;
+    return shelters.filter((s) => s.availabilityStatus === availabilityFilter);
+  }, [shelters, availabilityFilter]);
 
   const handleSaveUpdate = async (id: string) => {
     await apiRequest(`/api/shelters/${id}`, {
@@ -146,7 +161,7 @@ export const SheltersPage: React.FC = () => {
       setShowMap(true);
       setNewName('');
       setNewAddr('');
-      setStatusMessage(`Added facility "${savedName}" and placed it on the map.`);
+      setStatusMessage(`${t.sheltersPage.saveFacilityBtn}: ${savedName}`);
       await loadShelters();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Unable to save shelter facility.');
@@ -162,13 +177,8 @@ export const SheltersPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-[#0B1F3A]">
-            Shelters, Hospitals & Relief Resources
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Occupancy and availability are shown only when maintained by authorized managers, with
-            explicit verification status and timestamps.
-          </p>
+          <h1 className="font-display text-2xl font-bold text-[#0B1F3A]">{t.sheltersPage.title}</h1>
+          <p className="mt-1 text-sm text-slate-600">{t.sheltersPage.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -178,7 +188,7 @@ export const SheltersPage: React.FC = () => {
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50"
           >
             <MapPin className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
-            <span>{showMap ? 'Hide Map' : 'Show Map'}</span>
+            <span>{showMap ? t.sheltersPage.hideMap : t.sheltersPage.showMap}</span>
           </button>
           {isOfficial && (
             <button
@@ -187,7 +197,9 @@ export const SheltersPage: React.FC = () => {
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1F3A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#132F54]"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{showAddForm ? 'Close Facility Form' : 'Add Relief Resource'}</span>
+              <span>
+                {showAddForm ? t.sheltersPage.closeResourceFormBtn : t.sheltersPage.addResourceBtn}
+              </span>
             </button>
           )}
         </div>
@@ -209,24 +221,22 @@ export const SheltersPage: React.FC = () => {
         <form onSubmit={handleAddShelter} className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
           <div>
             <h2 className="font-display text-base font-bold text-[#0B1F3A]">
-              Add Shelter / Relief Facility
+              {t.sheltersPage.addFacilityHeading}
             </h2>
-            <p className="text-xs text-slate-600">
-              Click anywhere on the map below (near an active disaster alert zone or anywhere else) to set the shelter coordinates.
-            </p>
+            <p className="text-xs text-slate-600">{t.sheltersPage.addFacilitySub}</p>
           </div>
 
           <LeafletDisasterMap
             alerts={alerts}
-            shelters={shelters}
+            shelters={visibleShelters}
             heightClass="h-[280px]"
             compact
             focusCoords={focusCoords}
             onMapClick={handleMapPick}
-            pickPrompt="Click anywhere on the map to drop the shelter or relief hub marker."
+            pickPrompt={t.alertsPage.pickShelterPrompt}
             draftShelter={
               Number.isFinite(Number(newLat)) && Number.isFinite(Number(newLng))
-                ? { lat: Number(newLat), lng: Number(newLng), label: newName || 'New Shelter Pin' }
+                ? { lat: Number(newLat), lng: Number(newLng), label: newName || t.alertsPage.draftShelterLabel }
                 : null
             }
           />
@@ -234,13 +244,12 @@ export const SheltersPage: React.FC = () => {
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label htmlFor="shelter-name" className="block text-xs font-semibold text-slate-700">
-                Facility Name *
+                {t.sheltersPage.facilityNameLabel}
               </label>
               <input
                 id="shelter-name"
                 required
                 minLength={3}
-                placeholder="Facility Name"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm"
@@ -248,7 +257,7 @@ export const SheltersPage: React.FC = () => {
             </div>
             <div>
               <label htmlFor="shelter-cat" className="block text-xs font-semibold text-slate-700">
-                Category *
+                {t.sheltersPage.categoryLabel}
               </label>
               <select
                 id="shelter-cat"
@@ -257,18 +266,17 @@ export const SheltersPage: React.FC = () => {
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm"
               >
                 {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
+                  <option key={c} value={c}>{translateCategory(t, c)}</option>
                 ))}
               </select>
             </div>
             <div>
               <label htmlFor="shelter-phone" className="block text-xs font-semibold text-slate-700">
-                Contact Phone *
+                {t.sheltersPage.contactPhoneLabel}
               </label>
               <input
                 id="shelter-phone"
                 required
-                placeholder="Contact Phone"
                 value={newPhone}
                 onChange={(e) => setNewPhone(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm"
@@ -276,13 +284,12 @@ export const SheltersPage: React.FC = () => {
             </div>
             <div className="sm:col-span-2">
               <label htmlFor="shelter-addr" className="block text-xs font-semibold text-slate-700">
-                Full Street Address *
+                {t.sheltersPage.fullAddressLabel}
               </label>
               <input
                 id="shelter-addr"
                 required
                 minLength={4}
-                placeholder="Full Street Address"
                 value={newAddr}
                 onChange={(e) => setNewAddr(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm"
@@ -290,14 +297,13 @@ export const SheltersPage: React.FC = () => {
             </div>
             <div>
               <label htmlFor="shelter-cap" className="block text-xs font-semibold text-slate-700">
-                Capacity *
+                {t.sheltersPage.capacityLabel}
               </label>
               <input
                 id="shelter-cap"
                 type="number"
                 required
                 min="1"
-                placeholder="Capacity"
                 value={newCap}
                 onChange={(e) => setNewCap(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm font-mono tabular-nums"
@@ -305,14 +311,13 @@ export const SheltersPage: React.FC = () => {
             </div>
             <div>
               <label htmlFor="shelter-lat" className="block text-xs font-semibold text-slate-700">
-                Latitude *
+                {t.sheltersPage.latLabel}
               </label>
               <input
                 id="shelter-lat"
                 type="number"
                 step="any"
                 required
-                placeholder="Latitude"
                 value={newLat}
                 onChange={(e) => setNewLat(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm font-mono tabular-nums"
@@ -320,14 +325,13 @@ export const SheltersPage: React.FC = () => {
             </div>
             <div>
               <label htmlFor="shelter-lng" className="block text-xs font-semibold text-slate-700">
-                Longitude *
+                {t.sheltersPage.lngLabel}
               </label>
               <input
                 id="shelter-lng"
                 type="number"
                 step="any"
                 required
-                placeholder="Longitude"
                 value={newLng}
                 onChange={(e) => setNewLng(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm font-mono tabular-nums"
@@ -338,7 +342,7 @@ export const SheltersPage: React.FC = () => {
                 type="submit"
                 className="w-full rounded-lg bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800"
               >
-                Save Facility
+                {t.sheltersPage.saveFacilityBtn}
               </button>
             </div>
           </div>
@@ -348,62 +352,73 @@ export const SheltersPage: React.FC = () => {
       {showMap && !showAddForm && (
         <LeafletDisasterMap
           alerts={alerts}
-          shelters={shelters}
+          shelters={visibleShelters}
           heightClass="h-[380px]"
           focusCoords={focusCoords}
         />
       )}
 
-      <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-3">
+      <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-4">
         <div className="relative sm:col-span-2">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
           <input
             type="search"
-            aria-label="Search shelters, hospitals, or neighborhood"
-            placeholder="Search shelters, hospitals, or neighborhood..."
+            aria-label={t.common.search}
+            placeholder={t.sheltersPage.searchPlaceholder}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2 text-xs sm:text-sm"
           />
         </div>
         <select
-          aria-label="Filter by resource category"
+          aria-label={t.common.category}
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
           className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm"
         >
-          <option value="all">All Resource Categories</option>
+          <option value="all">{t.sheltersPage.allCategories}</option>
           {CATEGORIES.map((c) => (
-            <option key={c} value={c}>{c}</option>
+            <option key={c} value={c}>{translateCategory(t, c)}</option>
+          ))}
+        </select>
+        <select
+          aria-label={t.common.status}
+          value={availabilityFilter}
+          onChange={(e) => setAvailabilityFilter(e.target.value)}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm"
+        >
+          <option value="all">{t.sheltersPage.allAvailability}</option>
+          {AVAILABILITY_STATUSES.map((st) => (
+            <option key={st} value={st}>{t.enums.availability[st]}</option>
           ))}
         </select>
       </div>
 
       {loading ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Loading shelters and relief resources...
+          {t.common.loading}
         </div>
-      ) : shelters.length === 0 ? (
+      ) : visibleShelters.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
           <Building2 className="mx-auto h-8 w-8 text-slate-400" />
-          <p className="mt-2 font-semibold">No shelters found</p>
+          <p className="mt-2 font-semibold">{t.sheltersPage.noShelters}</p>
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {shelters.map((s) => (
+          {visibleShelters.map((s) => (
             <article key={s.id} className="rounded-xl border border-slate-200 bg-white p-5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold text-teal-800">{s.category}</span>
+                  <span className="font-semibold text-teal-800">{translateCategory(t, s.category)}</span>
                   <span aria-hidden="true">·</span>
                   <StatusText status={s.availabilityStatus} />
                 </div>
                 <span className={s.isDemo ? 'text-amber-800 font-medium' : 'text-slate-600'}>
                   {s.verificationStatus === 'verified_official'
-                    ? 'Verified Official'
+                    ? t.common.verifiedOfficial
                     : s.verificationStatus === 'pending'
-                      ? 'Unverified Submission'
-                      : 'Simulated Demo'}
+                      ? t.common.unverifiedSubmission
+                      : t.common.simulatedDemo}
                 </span>
               </div>
 
@@ -412,41 +427,41 @@ export const SheltersPage: React.FC = () => {
 
               <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-3 text-xs tabular-nums">
                 <div>
-                  <span className="text-slate-500">Capacity:</span>{' '}
+                  <span className="text-slate-500">{t.alertsPage.capacityLabel}:</span>{' '}
                   <strong className="text-slate-900">{s.capacity}</strong>
                 </div>
                 <div>
-                  <span className="text-slate-500">Occupancy:</span>{' '}
+                  <span className="text-slate-500">{t.sheltersPage.occupancyLabel}:</span>{' '}
                   <strong className="text-slate-900">
-                    {s.occupancy != null ? `${s.occupancy} / ${s.capacity}` : 'Not maintained'}
+                    {s.occupancy != null ? `${s.occupancy} / ${s.capacity}` : t.sheltersPage.notMaintained}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-slate-500">Contact:</span>{' '}
-                  <strong className="text-slate-900">{s.contactPhone || 'N/A'}</strong>
+                  <span className="text-slate-500">{t.sheltersPage.contactLabel}:</span>{' '}
+                  <strong className="text-slate-900">{s.contactPhone || '—'}</strong>
                 </div>
                 <div>
-                  <span className="text-slate-500">Status:</span>{' '}
+                  <span className="text-slate-500">{t.common.status}:</span>{' '}
                   <strong className="text-slate-900">{s.operatingStatus}</strong>
                 </div>
               </div>
 
               {s.services.length > 0 && (
                 <p className="mt-3 text-xs text-slate-600">
-                  <span className="font-semibold text-slate-800">Services: </span>
+                  <span className="font-semibold text-slate-800">{t.sheltersPage.servicesLabel}: </span>
                   {s.services.join(' · ')}
                 </p>
               )}
               {s.accessibilityFeatures && (
                 <p className="mt-1 text-xs text-slate-600">
-                  <span className="font-semibold text-slate-800">Accessibility: </span>
+                  <span className="font-semibold text-slate-800">{t.sheltersPage.accessibilityLabel}: </span>
                   {s.accessibilityFeatures}
                 </p>
               )}
 
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs">
                 <span className="text-slate-500">
-                  Updated {new Date(s.lastUpdatedAt).toLocaleString()}
+                  {t.common.updated} {new Date(s.lastUpdatedAt).toLocaleString()}
                 </span>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -455,7 +470,7 @@ export const SheltersPage: React.FC = () => {
                     className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-50"
                   >
                     <MapPin className="h-3 w-3 text-teal-700" aria-hidden="true" />
-                    <span>Show on Map</span>
+                    <span>{t.sheltersPage.showOnMap}</span>
                   </Link>
                   <a
                     href={`https://www.openstreetmap.org/directions?to=${s.latitude},${s.longitude}`}
@@ -463,7 +478,7 @@ export const SheltersPage: React.FC = () => {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-50"
                   >
-                    <span>Directions</span>
+                    <span>{t.sheltersPage.directions}</span>
                     <ExternalLink className="h-3 w-3" aria-hidden="true" />
                   </a>
 
@@ -477,7 +492,7 @@ export const SheltersPage: React.FC = () => {
                       }}
                       className="rounded-lg border border-slate-300 px-2.5 py-1.5 font-medium text-slate-800 hover:bg-slate-50"
                     >
-                      Update Availability
+                      {t.sheltersPage.updateAvailability}
                     </button>
                   )}
 
@@ -487,7 +502,7 @@ export const SheltersPage: React.FC = () => {
                       onClick={() => void handleVerifyShelter(s.id)}
                       className="rounded-lg bg-[#0F766E] px-2.5 py-1.5 font-medium text-white hover:bg-teal-800"
                     >
-                      Verify Official
+                      {t.sheltersPage.verifyOfficial}
                     </button>
                   )}
                 </div>
@@ -498,7 +513,7 @@ export const SheltersPage: React.FC = () => {
                   <input
                     type="number"
                     min={0}
-                    placeholder="Occupancy"
+                    placeholder={t.sheltersPage.occupancyLabel}
                     value={editOccupancy}
                     onChange={(e) => setEditOccupancy(e.target.value)}
                     className="w-28 rounded-md border border-slate-300 bg-white px-2 py-1"
@@ -508,25 +523,23 @@ export const SheltersPage: React.FC = () => {
                     onChange={(e) => setEditAvail(e.target.value as AvailabilityStatus)}
                     className="rounded-md border border-slate-300 bg-white px-2 py-1"
                   >
-                    <option value="Open">Open</option>
-                    <option value="Limited">Limited</option>
-                    <option value="Full">Full</option>
-                    <option value="Closed">Closed</option>
-                    <option value="Unverified">Unverified</option>
+                    {AVAILABILITY_STATUSES.map((st) => (
+                      <option key={st} value={st}>{t.enums.availability[st]}</option>
+                    ))}
                   </select>
                   <button
                     type="button"
                     onClick={() => void handleSaveUpdate(s.id)}
                     className="rounded-md bg-[#0B1F3A] px-3 py-1 font-semibold text-white"
                   >
-                    Save
+                    {t.common.save}
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditingId(null)}
                     className="text-slate-600 px-2 py-1"
                   >
-                    Cancel
+                    {t.common.cancel}
                   </button>
                 </div>
               )}

@@ -2,11 +2,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Check, MapPin, Siren, X } from 'lucide-react';
 import { StatusText } from '../components/SeverityLabel';
 import { useAuth } from '../context/AuthContext';
+import { translatePriority, translateStatus } from '../i18n/translations';
 import { apiRequest } from '../services/api';
 import type { IncidentStatus, SosIncident } from '../types/domain';
 
 export const ResponderDashboard: React.FC<{ historyOnly?: boolean }> = ({ historyOnly = false }) => {
-  const { user } = useAuth();
+  const { user, t } = useAuth();
   const [incidents, setIncidents] = useState<SosIncident[]>([]);
   const [loading, setLoading] = useState(true);
   const [notesById, setNotesById] = useState<Record<string, string>>({});
@@ -38,6 +39,7 @@ export const ResponderDashboard: React.FC<{ historyOnly?: boolean }> = ({ histor
           reason: action === 'decline' ? notesById[id] || 'Unit currently occupied' : undefined,
         }),
       });
+      window.dispatchEvent(new Event('disasterguard:notifications-updated'));
       await loadAssigned();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Action failed.');
@@ -55,6 +57,7 @@ export const ResponderDashboard: React.FC<{ historyOnly?: boolean }> = ({ histor
         }),
       });
       setNotesById((prev) => ({ ...prev, [id]: '' }));
+      window.dispatchEvent(new Event('disasterguard:notifications-updated'));
       await loadAssigned();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update incident status.');
@@ -75,38 +78,39 @@ export const ResponderDashboard: React.FC<{ historyOnly?: boolean }> = ({ histor
   return (
     <div className="space-y-6">
       <div className="rounded-xl border border-slate-200 bg-white p-6">
-        <p className="text-xs font-semibold text-teal-800">Emergency Responder Operations</p>
+        <p className="text-xs font-semibold text-teal-800">{t.responderDashboard.opsLabel}</p>
         <h1 className="mt-1 font-display text-2xl font-bold text-[#0B1F3A]">
-          {historyOnly ? 'Response History' : `Field Unit Console — ${user?.fullName}`}
+          {historyOnly
+            ? t.responderDashboard.historyTitle
+            : `${t.responderDashboard.consoleTitlePrefix} ${user?.fullName}`}
         </h1>
         <p className="mt-1 text-xs sm:text-sm text-slate-600">
-          Least-privilege access: you can only inspect and update incidents explicitly assigned to
-          your unit.
+          {t.responderDashboard.leastPrivilegeDesc}
         </p>
       </div>
 
       {!historyOnly && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <div className="text-xs text-slate-500">Total Assigned Incidents</div>
+            <div className="text-xs text-slate-500">{t.responderDashboard.kpiTotalAssigned}</div>
             <div className="mt-1 text-2xl font-bold text-[#0B1F3A] tabular-nums">
               {incidents.length}
             </div>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <div className="text-xs text-slate-500">Pending Acceptance</div>
+            <div className="text-xs text-slate-500">{t.responderDashboard.kpiPendingAcceptance}</div>
             <div className="mt-1 text-2xl font-bold text-amber-700 tabular-nums">
               {pendingAssignments.length}
             </div>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <div className="text-xs text-slate-500">Active Field Responses</div>
+            <div className="text-xs text-slate-500">{t.responderDashboard.kpiActiveResponses}</div>
             <div className="mt-1 text-2xl font-bold text-[#0F766E] tabular-nums">
               {activeResponses.length}
             </div>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <div className="text-xs text-slate-500">Critical Priority</div>
+            <div className="text-xs text-slate-500">{t.responderDashboard.kpiCriticalPriority}</div>
             <div className="mt-1 text-2xl font-bold text-red-700 tabular-nums">{criticalCount}</div>
           </div>
         </div>
@@ -120,13 +124,15 @@ export const ResponderDashboard: React.FC<{ historyOnly?: boolean }> = ({ histor
 
       {loading ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Loading assigned incidents...
+          {t.responderDashboard.loadingAssigned}
         </div>
       ) : displayList.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
           <Siren className="mx-auto h-8 w-8 text-slate-400" />
           <p className="mt-2 font-semibold text-slate-900">
-            {historyOnly ? 'No resolved responses logged yet' : 'No incidents currently assigned to your unit'}
+            {historyOnly
+              ? t.responderDashboard.noResolvedHistory
+              : t.responderDashboard.noAssignedIncidents}
           </p>
         </div>
       ) : (
@@ -144,13 +150,13 @@ export const ResponderDashboard: React.FC<{ historyOnly?: boolean }> = ({ histor
                       inc.priority === 'Critical' ? 'text-red-700' : 'text-amber-800'
                     }`}
                   >
-                    {inc.priority} Priority
+                    {translatePriority(t, inc.priority)} {t.responderDashboard.prioritySuffix}
                   </span>
                   <span aria-hidden="true">·</span>
                   <StatusText status={inc.status} />
                 </div>
                 <span className="font-mono text-slate-500 tabular-nums">
-                  Assigned/Updated {new Date(inc.updatedAt).toLocaleString()}
+                  {t.responderDashboard.assignedUpdatedPrefix} {new Date(inc.updatedAt).toLocaleString()}
                 </span>
               </div>
 
@@ -161,7 +167,7 @@ export const ResponderDashboard: React.FC<{ historyOnly?: boolean }> = ({ histor
 
               <div className="mt-3 grid gap-2 rounded-lg bg-slate-50 p-3 text-xs sm:grid-cols-3">
                 <div>
-                  <span className="text-slate-500">Location: </span>
+                  <span className="text-slate-500">{t.common.location}: </span>
                   <strong className="text-slate-900">{inc.manualLocation}</strong>
                   {inc.latitude != null && (
                     <div className="mt-0.5 inline-flex items-center gap-1 font-mono text-[11px] text-teal-800">
@@ -173,13 +179,13 @@ export const ResponderDashboard: React.FC<{ historyOnly?: boolean }> = ({ histor
                   )}
                 </div>
                 <div>
-                  <span className="text-slate-500">Citizen Contact: </span>
+                  <span className="text-slate-500">{t.responderDashboard.citizenContactLabel}: </span>
                   <strong className="text-slate-900">
                     {inc.contactName} ({inc.contactPhone})
                   </strong>
                 </div>
                 <div>
-                  <span className="text-slate-500">People / Medical Notes: </span>
+                  <span className="text-slate-500">{t.responderDashboard.peopleMedicalLabel}: </span>
                   <strong className="text-slate-900">
                     {inc.peopleCount} {inc.accessibilityNotes ? `· ${inc.accessibilityNotes}` : ''}
                   </strong>
@@ -191,7 +197,7 @@ export const ResponderDashboard: React.FC<{ historyOnly?: boolean }> = ({ histor
                   <div className="flex flex-wrap items-center gap-2">
                     <input
                       type="text"
-                      placeholder="Add arrival note, medical aid note, or resolution summary..."
+                      placeholder={t.responderDashboard.notePlaceholder}
                       value={notesById[inc.id] || ''}
                       onChange={(e) =>
                         setNotesById((prev) => ({ ...prev, [inc.id]: e.target.value }))
@@ -207,7 +213,7 @@ export const ResponderDashboard: React.FC<{ historyOnly?: boolean }> = ({ histor
                           className="inline-flex items-center gap-1 rounded-lg bg-[#0F766E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800"
                         >
                           <Check className="h-3.5 w-3.5" />
-                          <span>Accept Assignment</span>
+                          <span>{t.responderDashboard.acceptAssignmentBtn}</span>
                         </button>
                         <button
                           type="button"
@@ -215,7 +221,7 @@ export const ResponderDashboard: React.FC<{ historyOnly?: boolean }> = ({ histor
                           className="inline-flex items-center gap-1 rounded-lg border border-red-300 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
                         >
                           <X className="h-3.5 w-3.5" />
-                          <span>Decline</span>
+                          <span>{t.responderDashboard.declineBtn}</span>
                         </button>
                       </>
                     )}
@@ -226,7 +232,7 @@ export const ResponderDashboard: React.FC<{ historyOnly?: boolean }> = ({ histor
                         onClick={() => void handleStatusUpdate(inc.id, 'Responding')}
                         className="rounded-lg bg-[#0B1F3A] px-3 py-1.5 text-xs font-semibold text-white"
                       >
-                        Mark En Route / Responding
+                        {t.responderDashboard.markRespondingBtn}
                       </button>
                     )}
 
@@ -236,7 +242,7 @@ export const ResponderDashboard: React.FC<{ historyOnly?: boolean }> = ({ histor
                         onClick={() => void handleStatusUpdate(inc.id, 'Assistance Provided')}
                         className="rounded-lg bg-[#0B1F3A] px-3 py-1.5 text-xs font-semibold text-white"
                       >
-                        Record Arrival & Assistance Provided
+                        {t.responderDashboard.recordArrivalBtn}
                       </button>
                     )}
 
@@ -246,7 +252,7 @@ export const ResponderDashboard: React.FC<{ historyOnly?: boolean }> = ({ histor
                         onClick={() => void handleStatusUpdate(inc.id, 'Resolved')}
                         className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
                       >
-                        Mark Incident Resolved
+                        {t.responderDashboard.markResolvedBtn}
                       </button>
                     )}
                   </div>
@@ -254,11 +260,13 @@ export const ResponderDashboard: React.FC<{ historyOnly?: boolean }> = ({ histor
               )}
 
               <div className="mt-4 border-t border-slate-100 pt-3">
-                <p className="text-xs font-semibold text-slate-700">Recent Updates</p>
+                <p className="text-xs font-semibold text-slate-700">
+                  {t.responderDashboard.recentUpdatesTitle}
+                </p>
                 <ul className="mt-1.5 space-y-1 text-xs text-slate-600">
                   {inc.history.slice(-4).map((h) => (
                     <li key={h.id}>
-                      <strong className="text-slate-900">{h.status}</strong>
+                      <strong className="text-slate-900">{translateStatus(t, h.status)}</strong>
                       {h.note ? `: ${h.note}` : ''} ·{' '}
                       <span className="font-mono text-[11px] text-slate-400">
                         {new Date(h.createdAt).toLocaleTimeString()}

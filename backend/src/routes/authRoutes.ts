@@ -14,9 +14,11 @@ import { recordAuditLog } from '../services/auditService.ts';
 import { getDemoState, resetDemoState } from '../services/demoStore.ts';
 import {
   bootstrapAdminSchema,
+  changePasswordSchema,
   forgotPasswordSchema,
   loginSchema,
   registerCitizenSchema,
+  resetPasswordSchema,
   updateProfileSchema,
 } from '../validators/schemas.ts';
 
@@ -63,7 +65,7 @@ authRouter.post('/register', async (req, res, next) => {
       id: userId,
       full_name: body.fullName,
       email: body.email,
-      phone: body.phone,
+      phone: body.phone || null,
       preferred_language: body.preferredLanguage,
       city: body.city ?? null,
       address: body.address ?? null,
@@ -95,14 +97,21 @@ authRouter.post('/register', async (req, res, next) => {
       action: 'CITIZEN_REGISTERED',
       resourceType: 'profile',
       resourceId: userId,
-      details: { email: body.email },
+      details: { email: body.email, phoneProvided: Boolean(body.phone), phoneVerified: false },
       ipAddress: req.ip,
       isDemo: false,
     });
 
     res.status(201).json({
       message: 'Citizen account registered successfully. You may now sign in via the Citizen Login portal.',
-      user: { id: userId, email: body.email, fullName: body.fullName, role: 'citizen' },
+      user: {
+        id: userId,
+        email: body.email,
+        fullName: body.fullName,
+        phone: body.phone || undefined,
+        phoneVerified: false,
+        role: 'citizen',
+      },
     });
   } catch (err) {
     next(err);
@@ -187,7 +196,8 @@ authRouter.post('/login', async (req, res, next) => {
         id: profileRow.id,
         fullName: profileRow.full_name,
         email: profileRow.email,
-        phone: profileRow.phone,
+        phone: profileRow.phone ?? undefined,
+        phoneVerified: false,
         preferredLanguage: profileRow.preferred_language,
         city: profileRow.city,
         address: profileRow.address,
@@ -202,7 +212,7 @@ authRouter.post('/login', async (req, res, next) => {
   }
 });
 
-// Password Reset Request
+// Password Reset Request (Zero-cost email recovery link)
 authRouter.post('/forgot-password', async (req, res, next) => {
   try {
     const body = forgotPasswordSchema.parse(req.body);
@@ -215,7 +225,7 @@ authRouter.post('/forgot-password', async (req, res, next) => {
       );
     }
     const { error } = await supabasePublic.auth.resetPasswordForEmail(body.email, {
-      redirectTo: `${env.appUrl}/login`,
+      redirectTo: `${env.appUrl}/reset-password`,
     });
     if (error) {
       throw new AppError(400, error.message, 'RESET_FAILED');
@@ -223,6 +233,103 @@ authRouter.post('/forgot-password', async (req, res, next) => {
     res.json({
       message: 'If an account matches that email, a password reset link has been sent.',
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Complete Password Reset using Supabase recovery access token
+authRouter.post('/reset-password', async (req, res, next) => {
+  try {
+    const body = resetPasswordSchema.parse(req.body);
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin) {
+      throw new AppError(
+        503,
+        'Password reset requires Supabase Authentication configuration.',
+        'SUPABASE_NOT_CONFIGURED',
+      );
+    }
+
+    const { data: authData, error: tokenErr } = await supabaseAdmin.auth.getUser(body.accessToken);
+    if (tokenErr || !authData?.user) {
+      throw new AppError(
+        401,
+        'Password recovery link has expired or is invalid. Request a new reset link.',
+        'INVALID_RECOVERY_TOKEN',
+      );
+    }
+
+    const { error: updateErr } = await supabaseAdmin.auth.admin.updateUserById(authData.user.id, {
+      password: body.newPassword,
+    });
+    if (updateErr) {
+      throw new AppError(400, updateErr.message, 'PASSWORD_RESET_FAILED');
+    }
+
+    await recordAuditLog({
+      actorId: authData.user.id,
+      action: 'PASSWORD_RESET_COMPLETED',
+      resourceType: 'auth',
+      resourceId: authData.user.id,
+      ipAddress: req.ip,
+      isDemo: false,
+    });
+
+    res.json({
+      message: 'Your password has been updated. You can now sign in with your new password.',
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Authenticated Password Change
+authRouter.post('/change-password', authenticateRequest, async (req, res, next) => {
+  try {
+    const body = changePasswordSchema.parse(req.body);
+    const user = req.user!;
+
+    if (user.isDemo) {
+      throw new AppError(
+        400,
+        'Demo Mode accounts use simulated sessions without passwords. Sign in with a live Supabase account to change passwords.',
+        'DEMO_PASSWORD_IMMUTABLE',
+      );
+    }
+
+    const supabasePublic = getSupabasePublic();
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabasePublic || !supabaseAdmin) {
+      throw new AppError(503, 'Supabase Authentication is not configured.', 'SUPABASE_NOT_CONFIGURED');
+    }
+
+    const { error: verifyErr } = await supabasePublic.auth.signInWithPassword({
+      email: user.email,
+      password: body.currentPassword,
+    });
+    if (verifyErr) {
+      throw new AppError(401, 'Current password is incorrect.', 'INVALID_CURRENT_PASSWORD');
+    }
+
+    const { error: updateErr } = await supabaseAdmin.auth.admin.updateUserById(user.id, {
+      password: body.newPassword,
+    });
+    if (updateErr) {
+      throw new AppError(400, updateErr.message, 'PASSWORD_CHANGE_FAILED');
+    }
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorRole: user.role,
+      action: 'USER_PASSWORD_CHANGED',
+      resourceType: 'auth',
+      resourceId: user.id,
+      ipAddress: req.ip,
+      isDemo: false,
+    });
+
+    res.json({ message: 'Password updated successfully.' });
   } catch (err) {
     next(err);
   }

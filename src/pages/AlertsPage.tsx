@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Check, MapPin, Plus, Search } from 'lucide-react';
+import { AlertTriangle, Check, MapPin, MessageSquareWarning, Plus, Search } from 'lucide-react';
 import { LeafletDisasterMap } from '../components/LeafletDisasterMap';
 import { SeverityText } from '../components/SeverityLabel';
 import { useAuth } from '../context/AuthContext';
+import { translateCategory, translateStatus } from '../i18n/translations';
 import { offsetCoordinatesKm } from '../lib/rules';
 import { apiRequest } from '../services/api';
 import type { AlertSeverity, DisasterAlert, DisasterCategory, ShelterCategory } from '../types/domain';
@@ -33,7 +34,7 @@ const SHELTER_CATEGORIES: ShelterCategory[] = [
 ];
 
 export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode = false }) => {
-  const { user, isDemo } = useAuth();
+  const { user, isDemo, t } = useAuth();
   const [alerts, setAlerts] = useState<DisasterAlert[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -167,7 +168,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
             sourceName: 'Government Official Entry',
           }),
         });
-        shelterNote = ` Nearby shelter "${shelterName.trim()}" added.`;
+        shelterNote = ` + ${shelterName.trim()}`;
         setShelterName('');
         setShelterAddr('');
         setIncludeNearbyShelter(false);
@@ -186,8 +187,9 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
       setDescription('');
       setSafetyInstructions('');
       setPublishNotice(
-        `Official alert published.${res.notifiedCitizens ? ` Notified ${res.notifiedCitizens} citizen account(s).` : ''}${shelterNote}`,
+        `${t.alertsPage.publishAlertBtn}: ${res.notifiedCitizens ?? 0} ${t.alertsPage.notifiedCitizensNote}${shelterNote}`,
       );
+      window.dispatchEvent(new Event('disasterguard:notifications-updated'));
       await fetchAlerts();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to publish alert.');
@@ -205,6 +207,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
         method: 'PATCH',
         body: JSON.stringify({ publicationStatus }),
       });
+      window.dispatchEvent(new Event('disasterguard:notifications-updated'));
       await fetchAlerts();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update alert.');
@@ -227,9 +230,9 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
   });
 
   const verificationLabel = (v: DisasterAlert['verificationStatus']) => {
-    if (v === 'verified_official') return 'Verified Official Alert';
-    if (v === 'pending_verification') return 'Pending Official Verification';
-    return 'Simulated Demo Alert';
+    if (v === 'verified_official') return t.common.verifiedOfficial;
+    if (v === 'pending_verification') return t.common.pendingVerification;
+    return t.common.simulatedDemo;
   };
 
   return (
@@ -237,22 +240,28 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-[#0B1F3A]">
-            {officialMode ? 'Official Alert Management' : 'Disaster Alerts & Advisories'}
+            {officialMode ? t.alertsPage.officialTitle : t.alertsPage.publicTitle}
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Verified bulletins, pending notices, and simulated training alerts are explicitly labeled
-            and never mixed.
-          </p>
+          <p className="mt-1 text-sm text-slate-600">{t.alertsPage.subtitle}</p>
         </div>
         {canManageOfficialAlerts && (
-          <button
-            type="button"
-            onClick={() => setShowForm(!showForm)}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#0B1F3A] px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#132F54]"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>{showForm ? 'Close Alert Composer' : 'Issue Official Alert'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/app/official/sms"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs sm:text-sm font-semibold text-amber-950 hover:bg-amber-100"
+            >
+              <MessageSquareWarning className="h-4 w-4 text-amber-800" aria-hidden="true" />
+              <span>{t.alertsPage.launchSmsBtn}</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => setShowForm(!showForm)}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#0B1F3A] px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#132F54]"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>{showForm ? t.alertsPage.closeComposerBtn : t.alertsPage.issueAlertBtn}</span>
+            </button>
+          </div>
         )}
       </div>
 
@@ -262,12 +271,12 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
           className="rounded-xl border border-slate-200 bg-white p-6 space-y-4"
         >
           <h2 className="font-display text-base font-bold text-[#0B1F3A]">
-            Compose & Publish Alert
+            {t.alertsPage.composeHeading}
           </h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label htmlFor="alert-title" className="block text-xs font-semibold text-slate-700">
-                Alert Title *
+                {t.alertsPage.alertTitleLabel}
               </label>
               <input
                 id="alert-title"
@@ -280,7 +289,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
             </div>
             <div>
               <label htmlFor="alert-cat" className="block text-xs font-semibold text-slate-700">
-                Category *
+                {t.alertsPage.categoryLabel}
               </label>
               <select
                 id="alert-cat"
@@ -289,13 +298,13 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
               >
                 {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
+                  <option key={c} value={c}>{translateCategory(t, c)}</option>
                 ))}
               </select>
             </div>
             <div>
               <label htmlFor="alert-sev" className="block text-xs font-semibold text-slate-700">
-                Severity *
+                {t.alertsPage.severityLabel}
               </label>
               <select
                 id="alert-sev"
@@ -304,13 +313,13 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
               >
                 {SEVERITIES.map((s) => (
-                  <option key={s} value={s}>{s}</option>
+                  <option key={s} value={s}>{t.enums.severity[s]}</option>
                 ))}
               </select>
             </div>
             <div>
               <label htmlFor="alert-area" className="block text-xs font-semibold text-slate-700">
-                Affected Area *
+                {t.alertsPage.affectedAreaLabel}
               </label>
               <input
                 id="alert-area"
@@ -322,7 +331,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
             </div>
             <div>
               <label htmlFor="alert-source" className="block text-xs font-semibold text-slate-700">
-                Source Agency *
+                {t.alertsPage.sourceAgencyLabel}
               </label>
               <input
                 id="alert-source"
@@ -334,7 +343,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
             </div>
             <div className="sm:col-span-2">
               <label htmlFor="alert-desc" className="block text-xs font-semibold text-slate-700">
-                Description *
+                {t.alertsPage.descriptionLabel}
               </label>
               <textarea
                 id="alert-desc"
@@ -348,7 +357,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
             </div>
             <div className="sm:col-span-2">
               <label htmlFor="alert-instr" className="block text-xs font-semibold text-slate-700">
-                Safety Instructions *
+                {t.alertsPage.safetyInstructionsLabel}
               </label>
               <textarea
                 id="alert-instr"
@@ -363,7 +372,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
             <div className="sm:col-span-2 grid gap-4 sm:grid-cols-3">
               <div>
                 <label htmlFor="alert-lat" className="block text-xs font-semibold text-slate-700">
-                  Map Latitude
+                  {t.alertsPage.mapLatLabel}
                 </label>
                 <input
                   id="alert-lat"
@@ -376,7 +385,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
               </div>
               <div>
                 <label htmlFor="alert-lng" className="block text-xs font-semibold text-slate-700">
-                  Map Longitude
+                  {t.alertsPage.mapLngLabel}
                 </label>
                 <input
                   id="alert-lng"
@@ -389,7 +398,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
               </div>
               <div>
                 <label htmlFor="alert-radius" className="block text-xs font-semibold text-slate-700">
-                  Hazard Radius (km)
+                  {t.alertsPage.radiusKmLabel}
                 </label>
                 <input
                   id="alert-radius"
@@ -407,7 +416,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
             <div className="sm:col-span-2 space-y-2 border-t border-slate-100 pt-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-slate-800">
-                  Pick Location Anywhere on Map (click map to move pin)
+                  {t.alertsPage.pickLocationHelp}
                 </span>
                 {includeNearbyShelter && (
                   <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 text-xs">
@@ -418,7 +427,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
                         pickTarget === 'alert' ? 'bg-white text-[#0B1F3A] shadow-sm' : 'text-slate-600'
                       }`}
                     >
-                      Pick Alert Center
+                      {t.alertsPage.pickAlertCenterBtn}
                     </button>
                     <button
                       type="button"
@@ -427,7 +436,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
                         pickTarget === 'shelter' ? 'bg-white text-[#0F766E] shadow-sm' : 'text-slate-600'
                       }`}
                     >
-                      Pick Shelter Location
+                      {t.alertsPage.pickShelterLocationBtn}
                     </button>
                   </div>
                 )}
@@ -440,8 +449,8 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
                 onMapClick={handleMapPick}
                 pickPrompt={
                   pickTarget === 'shelter' && includeNearbyShelter
-                    ? 'Click anywhere on the map to position the nearby emergency shelter.'
-                    : 'Click anywhere on the map to move the disaster alert epicenter and radius.'
+                    ? t.alertsPage.pickShelterPrompt
+                    : t.alertsPage.pickAlertPrompt
                 }
                 draftAlert={
                   Number.isFinite(Number(geoLat)) && Number.isFinite(Number(geoLng))
@@ -450,7 +459,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
                         lng: Number(geoLng),
                         radiusKm: Number(radiusKm) || 5,
                         severity,
-                        label: title || 'Draft Alert Center',
+                        label: title || t.alertsPage.draftAlertLabel,
                       }
                     : null
                 }
@@ -461,7 +470,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
                     ? {
                         lat: Number(shelterLat),
                         lng: Number(shelterLng),
-                        label: shelterName || 'Draft Nearby Shelter',
+                        label: shelterName || t.alertsPage.draftShelterLabel,
                       }
                     : null
                 }
@@ -485,14 +494,14 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
                     }
                   }}
                 />
-                <span>Also create a nearby Emergency Shelter / Relief Hub</span>
+                <span>{t.alertsPage.alsoCreateShelter}</span>
               </label>
 
               {includeNearbyShelter && (
                 <div className="mt-3 grid gap-3 sm:grid-cols-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
                   <div>
                     <label htmlFor="alert-shelter-name" className="block text-xs font-semibold text-slate-700">
-                      Shelter Name *
+                      {t.alertsPage.shelterNameLabel}
                     </label>
                     <input
                       id="alert-shelter-name"
@@ -505,7 +514,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
                   </div>
                   <div>
                     <label htmlFor="alert-shelter-cat" className="block text-xs font-semibold text-slate-700">
-                      Facility Category
+                      {t.alertsPage.facilityCategoryLabel}
                     </label>
                     <select
                       id="alert-shelter-cat"
@@ -514,13 +523,13 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
                       className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
                     >
                       {SHELTER_CATEGORIES.map((c) => (
-                        <option key={c} value={c}>{c}</option>
+                        <option key={c} value={c}>{translateCategory(t, c)}</option>
                       ))}
                     </select>
                   </div>
                   <div>
                     <label htmlFor="alert-shelter-cap" className="block text-xs font-semibold text-slate-700">
-                      Capacity
+                      {t.alertsPage.capacityLabel}
                     </label>
                     <input
                       id="alert-shelter-cap"
@@ -533,7 +542,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
                   </div>
                   <div className="sm:col-span-2">
                     <label htmlFor="alert-shelter-addr" className="block text-xs font-semibold text-slate-700">
-                      Shelter Address *
+                      {t.alertsPage.shelterAddressLabel}
                     </label>
                     <input
                       id="alert-shelter-addr"
@@ -546,7 +555,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
                   </div>
                   <div>
                     <label htmlFor="alert-shelter-phone" className="block text-xs font-semibold text-slate-700">
-                      Contact Phone
+                      {t.alertsPage.contactPhoneLabel}
                     </label>
                     <input
                       id="alert-shelter-phone"
@@ -557,7 +566,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
                   </div>
                   <div>
                     <label htmlFor="alert-shelter-lat" className="block text-xs font-semibold text-slate-700">
-                      Shelter Latitude
+                      {t.alertsPage.shelterLatLabel}
                     </label>
                     <input
                       id="alert-shelter-lat"
@@ -570,7 +579,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
                   </div>
                   <div>
                     <label htmlFor="alert-shelter-lng" className="block text-xs font-semibold text-slate-700">
-                      Shelter Longitude
+                      {t.alertsPage.shelterLngLabel}
                     </label>
                     <input
                       id="alert-shelter-lng"
@@ -591,14 +600,14 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
               onClick={() => setShowForm(false)}
               className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700"
             >
-              Cancel
+              {t.common.cancel}
             </button>
             <button
               type="submit"
               disabled={saving}
               className="rounded-lg bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
             >
-              {saving ? 'Publishing...' : 'Publish Alert'}
+              {saving ? t.alertsPage.publishing : t.alertsPage.publishAlertBtn}
             </button>
           </div>
         </form>
@@ -610,44 +619,44 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" aria-hidden="true" />
           <input
             type="search"
-            aria-label="Search alerts"
-            placeholder="Search by hazard, area, or title..."
+            aria-label={t.common.search}
+            placeholder={t.alertsPage.searchPlaceholder}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2 text-xs sm:text-sm"
           />
         </div>
         <select
-          aria-label="Filter by disaster category"
+          aria-label={t.common.category}
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
           className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm"
         >
-          <option value="all">All Categories</option>
+          <option value="all">{t.alertsPage.allCategories}</option>
           {CATEGORIES.map((c) => (
-            <option key={c} value={c}>{c}</option>
+            <option key={c} value={c}>{translateCategory(t, c)}</option>
           ))}
         </select>
         <div className="flex gap-2">
           <select
-            aria-label="Filter by severity"
+            aria-label={t.common.severity}
             value={severityFilter}
             onChange={(e) => setSeverityFilter(e.target.value)}
             className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm"
           >
-            <option value="all">All Severities</option>
+            <option value="all">{t.alertsPage.allSeverities}</option>
             {SEVERITIES.map((s) => (
-              <option key={s} value={s}>{s}</option>
+              <option key={s} value={s}>{t.enums.severity[s]}</option>
             ))}
           </select>
           <select
-            aria-label="Sort alerts"
+            aria-label={t.alertsPage.sortNewest}
             value={sortOrder}
             onChange={(e) => setSortOrder(e.target.value as 'newest' | 'severity')}
             className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs sm:text-sm"
           >
-            <option value="newest">Newest</option>
-            <option value="severity">Highest Severity</option>
+            <option value="newest">{t.alertsPage.sortNewest}</option>
+            <option value="severity">{t.alertsPage.sortSeverity}</option>
           </select>
         </div>
       </div>
@@ -660,7 +669,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
               to={`/app/map?lat=${lastCreatedCoords.lat}&lng=${lastCreatedCoords.lng}`}
               className="font-semibold text-emerald-950 underline hover:text-teal-800 whitespace-nowrap"
             >
-              View on Disaster Map →
+              {t.alertsPage.viewOnMap} →
             </Link>
           )}
         </div>
@@ -674,16 +683,14 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
 
       {loading ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Loading alerts...
+          {t.common.loading}
         </div>
       ) : sortedAlerts.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center">
           <AlertTriangle className="mx-auto h-8 w-8 text-slate-400" />
-          <h2 className="mt-2 text-sm font-semibold text-slate-900">No active alerts match your filter</h2>
+          <h2 className="mt-2 text-sm font-semibold text-slate-900">{t.alertsPage.noAlertsTitle}</h2>
           <p className="mt-1 text-xs text-slate-500">
-            {isDemo
-              ? 'Try clearing search filters or issuing a simulated alert as a Government Official.'
-              : 'No live official alerts are published right now. A Government Official can issue one under Official Alert Management.'}
+            {isDemo ? t.alertsPage.noAlertsDemoDesc : t.alertsPage.noAlertsLiveDesc}
           </p>
         </div>
       ) : (
@@ -697,34 +704,38 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
                 <div className="flex flex-wrap items-center gap-2">
                   <SeverityText severity={alert.severity} />
                   <span aria-hidden="true">·</span>
-                  <span>{alert.category}</span>
+                  <span>{translateCategory(t, alert.category)}</span>
                   <span aria-hidden="true">·</span>
                   <span className={alert.isDemo ? 'font-semibold text-amber-800' : 'font-semibold text-teal-800'}>
                     {verificationLabel(alert.verificationStatus)}
                   </span>
                   <span aria-hidden="true">·</span>
-                  <span className="capitalize">{alert.publicationStatus}</span>
+                  <span>{translateStatus(t, alert.publicationStatus)}</span>
                 </div>
                 <span className="font-mono tabular-nums">
-                  Issued {new Date(alert.issuedAt).toLocaleString()}
+                  {t.common.issued} {new Date(alert.issuedAt).toLocaleString()}
                 </span>
               </div>
 
               <h2 className="mt-2 font-display text-lg font-bold text-[#0B1F3A]">{alert.title}</h2>
               <p className="mt-1 text-xs font-medium text-slate-700">
-                Affected Area: {alert.affectedArea}
+                {t.alertsPage.affectedAreaLabel.replace(' *', '')}: {alert.affectedArea}
               </p>
               <p className="mt-2 text-sm text-slate-600 leading-relaxed">{alert.description}</p>
 
               <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-800">
-                <span className="font-semibold text-[#0B1F3A]">Safety Instructions: </span>
+                <span className="font-semibold text-[#0B1F3A]">
+                  {t.alertsPage.safetyInstructionsPrefix}:{' '}
+                </span>
                 {alert.safetyInstructions}
               </div>
 
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs">
                 <span className="text-slate-500">
-                  Source: {alert.sourceName}
-                  {alert.expiresAt ? ` · Expires ${new Date(alert.expiresAt).toLocaleString()}` : ''}
+                  {t.common.source}: {alert.sourceName}
+                  {alert.expiresAt
+                    ? ` · ${t.common.expires} ${new Date(alert.expiresAt).toLocaleString()}`
+                    : ''}
                 </span>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -734,7 +745,17 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
                       className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-800 hover:bg-slate-50 whitespace-nowrap"
                     >
                       <MapPin className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
-                      <span>View on Disaster Map</span>
+                      <span>{t.alertsPage.viewOnMap}</span>
+                    </Link>
+                  )}
+
+                  {canManageOfficialAlerts && (
+                    <Link
+                      to={`/app/official/sms?alertId=${encodeURIComponent(alert.id)}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 font-medium text-amber-950 hover:bg-amber-100 whitespace-nowrap"
+                    >
+                      <MessageSquareWarning className="h-3.5 w-3.5 text-amber-800" aria-hidden="true" />
+                      <span>{t.alertsPage.launchSmsBtn}</span>
                     </Link>
                   )}
 
@@ -744,7 +765,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
                       className="inline-flex items-center gap-1 rounded-lg border border-teal-700 bg-white px-3 py-1.5 font-medium text-teal-800 hover:bg-teal-50 whitespace-nowrap"
                     >
                       <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Add Shelter Nearby</span>
+                      <span>{t.alertsPage.addShelterNearby}</span>
                     </Link>
                   )}
 
@@ -760,7 +781,9 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
                       }`}
                     >
                       <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{alert.acknowledged ? 'Acknowledged' : 'Acknowledge Alert'}</span>
+                      <span>
+                        {alert.acknowledged ? t.alertsPage.acknowledged : t.alertsPage.acknowledgeAlert}
+                      </span>
                     </button>
                   )}
 
@@ -772,7 +795,7 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
                           onClick={() => void handleUpdateAlertStatus(alert.id, 'published')}
                           className="rounded-lg border border-teal-700 px-3 py-1.5 font-medium text-teal-800 hover:bg-teal-50"
                         >
-                          Publish
+                          {t.alertsPage.publishBtn}
                         </button>
                       )}
                       {alert.publicationStatus === 'published' && (
@@ -782,14 +805,14 @@ export const AlertsPage: React.FC<{ officialMode?: boolean }> = ({ officialMode 
                             onClick={() => void handleUpdateAlertStatus(alert.id, 'expired')}
                             className="rounded-lg border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50"
                           >
-                            Mark Expired
+                            {t.alertsPage.markExpiredBtn}
                           </button>
                           <button
                             type="button"
                             onClick={() => void handleUpdateAlertStatus(alert.id, 'withdrawn')}
                             className="rounded-lg border border-red-300 px-3 py-1.5 font-medium text-red-700 hover:bg-red-50"
                           >
-                            Withdraw
+                            {t.alertsPage.withdrawBtn}
                           </button>
                         </>
                       )}

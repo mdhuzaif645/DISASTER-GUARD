@@ -25,7 +25,7 @@ export const OfflineBanner: React.FC = () => {
         </div>
         <div className="flex items-center gap-3 font-mono tabular-nums text-amber-900">
           <PhoneCall className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>Emergency: {primaryHelpline} · Disaster: {disasterHelpline}</span>
+          <span>{t.common.emergencyShort}: {primaryHelpline} · {t.common.disasterShort}: {disasterHelpline}</span>
         </div>
       </div>
     </div>

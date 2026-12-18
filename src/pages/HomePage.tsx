@@ -43,19 +43,19 @@ export const HomePage: React.FC = () => {
 
           <nav aria-label="Primary Navigation" className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
             <a href="#about" className="hover:text-[#0B1F3A] transition-colors whitespace-nowrap shrink-0">
-              About
+              {t.home.navAbout}
             </a>
             <a href="#features" className="hover:text-[#0B1F3A] transition-colors whitespace-nowrap shrink-0">
-              Features
+              {t.home.navFeatures}
             </a>
             <a href="#preparedness" className="hover:text-[#0B1F3A] transition-colors whitespace-nowrap shrink-0">
-              Preparedness
+              {t.home.navPreparedness}
             </a>
             <Link to="/login" className="hover:text-[#0B1F3A] transition-colors whitespace-nowrap shrink-0">
-              Login
+              {t.home.navLogin}
             </Link>
             <Link to="/register" className="hover:text-[#0B1F3A] transition-colors whitespace-nowrap shrink-0">
-              Register
+              {t.home.navRegister}
             </Link>
           </nav>
 
@@ -68,7 +68,7 @@ export const HomePage: React.FC = () => {
               to={user ? '/app' : '/login'}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1F3A] px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white hover:bg-[#132F54] transition-colors whitespace-nowrap shrink-0"
             >
-              <span>{user ? 'Open Dashboard' : 'Login'}</span>
+              <span>{user ? t.common.openDashboard : t.home.navLogin}</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>
@@ -110,19 +110,19 @@ export const HomePage: React.FC = () => {
                 <div className="flex items-center gap-2 font-medium text-slate-800">
                   <PhoneCall className="h-4 w-4 text-red-700 shrink-0" aria-hidden="true" />
                   <span>
-                    Immediate emergency? Call{' '}
+                    {t.home.immediateEmergencyPrefix}{' '}
                     <span className="font-mono font-semibold tabular-nums">
                       {health?.emergencyHelplines.primary || '112'}
                     </span>{' '}
-                    (Emergency) ·{' '}
+                    ({t.common.emergencyShort}) ·{' '}
                     <span className="font-mono font-semibold tabular-nums">
                       {health?.emergencyHelplines.disaster || '1078'}
                     </span>{' '}
-                    (Disaster Helpline)
+                    ({t.common.disasterShort})
                   </span>
                 </div>
                 <p className="mt-1.5 text-slate-500">
-                  Developed at {t.institutionName}. {t.disclaimerBanner}
+                  {t.home.developedAt} {t.institutionName}. {t.disclaimerBanner}
                 </p>
               </div>
             </div>
@@ -137,12 +137,8 @@ export const HomePage: React.FC = () => {
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#061326]/70 via-transparent to-transparent" />
                 <div className="absolute bottom-4 left-4 right-4 text-white">
-                  <p className="text-xs font-medium text-teal-300">
-                    Coordinated Public Safety · 4 Role Portals
-                  </p>
-                  <p className="mt-0.5 text-sm font-semibold">
-                    Citizens · Emergency Responders · Government Officials · System Administrators
-                  </p>
+                  <p className="text-xs font-medium text-teal-300">{t.home.heroImageBadge}</p>
+                  <p className="mt-0.5 text-sm font-semibold">{t.home.heroImageRoles}</p>
                 </div>
               </div>
             </div>
@@ -153,49 +149,35 @@ export const HomePage: React.FC = () => {
         <section id="about" className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
           <div className="grid gap-10 lg:grid-cols-12 lg:items-start">
             <div className="lg:col-span-5">
-              <p className="text-xs font-semibold text-teal-800">About DisasterGuard</p>
+              <p className="text-xs font-semibold text-teal-800">{t.home.aboutLabel}</p>
               <h2 className="mt-2 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0B1F3A]">
-                Unified preparedness and incident coordination
+                {t.home.aboutHeading}
               </h2>
               <p className="mt-3 text-sm sm:text-base leading-relaxed text-slate-600">
-                Built as a scalable civic engineering project at {t.institutionName}, DisasterGuard
-                connects residents, field response units, disaster management officials, and system
-                administrators with strict role-based access control and verified information workflows.
+                {t.home.aboutDescription}
               </p>
             </div>
 
             <div className="lg:col-span-7 grid gap-4 sm:grid-cols-2">
               <div className="rounded-xl border border-slate-200 bg-white p-5">
                 <p className="text-xs font-mono text-slate-500 tabular-nums">01</p>
-                <h3 className="mt-1 text-base font-semibold text-[#0B1F3A]">Verified Alerts & Map</h3>
-                <p className="mt-1.5 text-sm text-slate-600">
-                  Clear separation between verified official alerts, community reports awaiting review,
-                  and simulated training alerts.
-                </p>
+                <h3 className="mt-1 text-base font-semibold text-[#0B1F3A]">{t.home.pillar1Title}</h3>
+                <p className="mt-1.5 text-sm text-slate-600">{t.home.pillar1Desc}</p>
               </div>
               <div className="rounded-xl border border-slate-200 bg-white p-5">
                 <p className="text-xs font-mono text-slate-500 tabular-nums">02</p>
-                <h3 className="mt-1 text-base font-semibold text-[#0B1F3A]">Tracked SOS Workflow</h3>
-                <p className="mt-1.5 text-sm text-slate-600">
-                  Citizens receive a unique incident reference and follow real-time responder assignment,
-                  arrival, and resolution milestones.
-                </p>
+                <h3 className="mt-1 text-base font-semibold text-[#0B1F3A]">{t.home.pillar2Title}</h3>
+                <p className="mt-1.5 text-sm text-slate-600">{t.home.pillar2Desc}</p>
               </div>
               <div className="rounded-xl border border-slate-200 bg-white p-5">
                 <p className="text-xs font-mono text-slate-500 tabular-nums">03</p>
-                <h3 className="mt-1 text-base font-semibold text-[#0B1F3A]">Least-Privilege Security</h3>
-                <p className="mt-1.5 text-sm text-slate-600">
-                  Role selection never grants authority; the backend verifies assigned roles and enforces
-                  Row Level Security on every record.
-                </p>
+                <h3 className="mt-1 text-base font-semibold text-[#0B1F3A]">{t.home.pillar3Title}</h3>
+                <p className="mt-1.5 text-sm text-slate-600">{t.home.pillar3Desc}</p>
               </div>
               <div className="rounded-xl border border-slate-200 bg-white p-5">
                 <p className="text-xs font-mono text-slate-500 tabular-nums">04</p>
-                <h3 className="mt-1 text-base font-semibold text-[#0B1F3A]">Offline-Ready PWA</h3>
-                <p className="mt-1.5 text-sm text-slate-600">
-                  Preparedness guides, household checklists, and emergency contacts remain accessible even
-                  when cellular connectivity drops.
-                </p>
+                <h3 className="mt-1 text-base font-semibold text-[#0B1F3A]">{t.home.pillar4Title}</h3>
+                <p className="mt-1.5 text-sm text-slate-600">{t.home.pillar4Desc}</p>
               </div>
             </div>
           </div>
@@ -205,9 +187,9 @@ export const HomePage: React.FC = () => {
         <section id="features" className="border-y border-slate-200 bg-white py-14">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl">
-              <p className="text-xs font-semibold text-teal-800">Core Platform Capabilities</p>
+              <p className="text-xs font-semibold text-teal-800">{t.home.featuresLabel}</p>
               <h2 className="mt-2 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0B1F3A]">
-                Built for clarity during high-stress events
+                {t.home.featuresHeading}
               </h2>
             </div>
 
@@ -224,15 +206,12 @@ export const HomePage: React.FC = () => {
                 <div className="p-6">
                   <div className="flex items-center gap-2 text-xs font-medium text-teal-800">
                     <Building2 className="h-4 w-4" aria-hidden="true" />
-                    <span>Shelter Discovery · OpenStreetMap & Leaflet</span>
+                    <span>{t.home.shelterCardTag}</span>
                   </div>
                   <h3 className="mt-2 text-lg font-semibold text-[#0B1F3A]">
-                    Shelters, Hospitals & Verified Relief Resources
+                    {t.home.shelterCardTitle}
                   </h3>
-                  <p className="mt-2 text-sm text-slate-600">
-                    Locate emergency shelters, trauma hospitals, food/water points, and accessibility
-                    support with source attribution and last-updated timestamps.
-                  </p>
+                  <p className="mt-2 text-sm text-slate-600">{t.home.shelterCardDesc}</p>
                 </div>
               </div>
 
@@ -240,43 +219,34 @@ export const HomePage: React.FC = () => {
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-5">
                   <div className="flex items-center gap-2 text-xs font-medium text-red-700">
                     <Siren className="h-4 w-4" aria-hidden="true" />
-                    <span>SOS Emergency Assistance</span>
+                    <span>{t.home.sosCardTag}</span>
                   </div>
                   <h3 className="mt-1.5 text-base font-semibold text-[#0B1F3A]">
-                    Structured Dispatch & Status Timeline
+                    {t.home.sosCardTitle}
                   </h3>
-                  <p className="mt-1 text-sm text-slate-600">
-                    Submit GPS or manual locations, people count, medical needs, and track responder
-                    progress from submission to resolution.
-                  </p>
+                  <p className="mt-1 text-sm text-slate-600">{t.home.sosCardDesc}</p>
                 </div>
 
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-5">
                   <div className="flex items-center gap-2 text-xs font-medium text-amber-800">
                     <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                    <span>Disaster Alerts & Community Reports</span>
+                    <span>{t.home.alertsCardTag}</span>
                   </div>
                   <h3 className="mt-1.5 text-base font-semibold text-[#0B1F3A]">
-                    Verified Official Bulletins
+                    {t.home.alertsCardTitle}
                   </h3>
-                  <p className="mt-1 text-sm text-slate-600">
-                    Government officials publish, update, and expire alerts while moderating citizen
-                    hazard reports before public map display.
-                  </p>
+                  <p className="mt-1 text-sm text-slate-600">{t.home.alertsCardDesc}</p>
                 </div>
 
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-5">
                   <div className="flex items-center gap-2 text-xs font-medium text-teal-800">
                     <MessageSquare className="h-4 w-4" aria-hidden="true" />
-                    <span>AI Disaster Assistant · EN / KN / HI</span>
+                    <span>{t.home.aiCardTag}</span>
                   </div>
                   <h3 className="mt-1.5 text-base font-semibold text-[#0B1F3A]">
-                    Multilingual Safety Guidance
+                    {t.home.aiCardTitle}
                   </h3>
-                  <p className="mt-1 text-sm text-slate-600">
-                    Powered securely on the server by Gemini to explain preparedness steps and alert
-                    instructions in English, Kannada, and Hindi.
-                  </p>
+                  <p className="mt-1 text-sm text-slate-600">{t.home.aiCardDesc}</p>
                 </div>
               </div>
             </div>
@@ -297,24 +267,22 @@ export const HomePage: React.FC = () => {
             <div className="lg:col-span-7">
               <div className="flex items-center gap-2 text-xs font-semibold text-teal-800">
                 <BookOpen className="h-4 w-4" aria-hidden="true" />
-                <span>Preparedness Resource Center</span>
+                <span>{t.home.prepLabel}</span>
               </div>
               <h2 className="mt-2 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0B1F3A]">
-                Actionable guides for before, during, and after every hazard
+                {t.home.prepHeading}
               </h2>
               <p className="mt-3 text-sm sm:text-base leading-relaxed text-slate-600">
-                Access reviewed guidance for floods, earthquakes, cyclones, landslides, heatwaves,
-                wildfires, severe storms, and tsunamis—along with interactive household kit checklists
-                and family "I Am Safe" check-ins.
+                {t.home.prepDesc}
               </p>
               <div className="mt-6 flex flex-wrap items-center gap-4 text-xs text-slate-600">
                 <span className="inline-flex items-center gap-1.5">
                   <MapPin className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
-                  Interactive Shelter & Hazard Map
+                  {t.home.prepBulletMap}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Users className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
-                  Consent-Based Family Check-Ins
+                  {t.home.prepBulletFamily}
                 </span>
               </div>
               <div className="mt-6 flex flex-wrap gap-3">
@@ -322,13 +290,13 @@ export const HomePage: React.FC = () => {
                   to="/register"
                   className="inline-flex items-center gap-2 rounded-lg bg-[#0B1F3A] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#132F54]"
                 >
-                  Register as Citizen
+                  {t.home.registerCitizenBtn}
                 </Link>
                 <Link
                   to="/login"
                   className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 hover:bg-slate-50"
                 >
-                  Open Demo Presentation
+                  {t.home.openDemoBtn}
                 </Link>
               </div>
             </div>
@@ -348,16 +316,18 @@ export const HomePage: React.FC = () => {
               <p className="mt-3 text-xs leading-relaxed text-slate-300">{t.disclaimerBanner}</p>
             </div>
             <div className="flex flex-wrap gap-6 text-xs font-medium">
-              <a href="#about" className="hover:text-white">About</a>
-              <a href="#features" className="hover:text-white">Features</a>
-              <a href="#preparedness" className="hover:text-white">Preparedness</a>
-              <Link to="/login" className="hover:text-white">Login</Link>
-              <Link to="/register" className="hover:text-white">Citizen Register</Link>
+              <a href="#about" className="hover:text-white">{t.home.navAbout}</a>
+              <a href="#features" className="hover:text-white">{t.home.navFeatures}</a>
+              <a href="#preparedness" className="hover:text-white">{t.home.navPreparedness}</a>
+              <Link to="/login" className="hover:text-white">{t.home.navLogin}</Link>
+              <Link to="/register" className="hover:text-white">{t.home.footerCitizenRegister}</Link>
             </div>
           </div>
           <div className="mt-8 border-t border-slate-800 pt-5 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2">
-            <span>© {new Date().getFullYear()} DisasterGuard · K S Institute of Technology</span>
-            <span className="font-mono tabular-nums">Emergency: 112 · Disaster: 1078 · Ambulance: 108</span>
+            <span>© {new Date().getFullYear()} {t.brandName} · {t.institutionName}</span>
+            <span className="font-mono tabular-nums">
+              {t.common.emergencyShort}: 112 · {t.common.disasterShort}: 1078 · {t.common.ambulanceShort}: 108
+            </span>
           </div>
         </div>
       </footer>

@@ -45,14 +45,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return saved === 'kn' || saved === 'hi' ? saved : 'en';
   });
 
-  const setLanguage = useCallback((lang: LanguageCode) => {
-    setLanguageState(lang);
+  const setLanguage = useCallback(
+    (lang: LanguageCode) => {
+      setLanguageState(lang);
+      try {
+        localStorage.setItem(LANG_STORAGE_KEY, lang);
+        if (typeof document !== 'undefined') {
+          document.documentElement.lang = lang;
+        }
+      } catch {
+        // Ignore storage failures in restricted contexts
+      }
+      setUser((prev) => {
+        if (!prev) return prev;
+        if (prev.preferredLanguage !== lang) {
+          void apiRequest<{ user: UserProfile }>('/api/auth/profile', {
+            method: 'PATCH',
+            body: JSON.stringify({ preferredLanguage: lang }),
+          }).catch(() => {
+            // Best-effort server persistence
+          });
+        }
+        return { ...prev, preferredLanguage: lang };
+      });
+    },
+    [],
+  );
+
+  useEffect(() => {
     try {
-      localStorage.setItem(LANG_STORAGE_KEY, lang);
+      if (typeof document !== 'undefined') {
+        document.documentElement.lang = language;
+      }
     } catch {
-      // Ignore storage failures in restricted contexts
+      // ignore
     }
-  }, []);
+  }, [language]);
 
   const refreshHealth = useCallback(async () => {
     try {
@@ -87,14 +115,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setApiAccessToken(res.accessToken);
         setUser(res.user);
         if (res.user.preferredLanguage) {
-          setLanguage(res.user.preferredLanguage);
+          setLanguageState(res.user.preferredLanguage);
+          try {
+            localStorage.setItem(LANG_STORAGE_KEY, res.user.preferredLanguage);
+          } catch {
+            // ignore
+          }
         }
         return { redirectTo: res.redirectTo };
       } finally {
         setLoading(false);
       }
     },
-    [setLanguage],
+    [],
   );
 
   const enterDemoMode = useCallback(async (role: UserRole, userId?: string) => {

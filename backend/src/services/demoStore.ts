@@ -10,6 +10,7 @@ import type {
   PreparednessGuide,
   SafetyCheckIn,
   ShelterResource,
+  SmsCampaign,
   SosIncident,
   UserProfile,
 } from '../../../src/types/domain.ts';
@@ -262,6 +263,7 @@ export interface DemoDatabaseState {
   preferencesByUser: Record<string, NotificationPreferences>;
   auditLogs: AuditLogEntry[];
   integrations: IntegrationSetting[];
+  smsCampaigns: SmsCampaign[];
 }
 
 function createInitialDemoState(): DemoDatabaseState {
@@ -751,6 +753,90 @@ function createInitialDemoState(): DemoDatabaseState {
         statusMessage: 'Isolated simulated dataset active for K S Institute of Technology presentation.',
         config: { isolatedDataset: true, allowReset: true },
         updatedAt: iso(-60),
+      },
+    ],
+    smsCampaigns: [
+      {
+        id: 'demo-sms-1',
+        alertId: 'demo-alert-1',
+        title: '[DEMO — NOT ACTUALLY SENT] Kanakapura Heavy Rainfall Citizen SMS',
+        severity: 'Warning',
+        affectedArea: 'Kanakapura Road · Raghuvanahalli · Talaghattapura',
+        audienceFilter: 'all_users_with_phone',
+        messageEn:
+          '[DEMO — NOT ACTUALLY SENT] DisasterGuard Warning: Heavy Rainfall in Kanakapura Road · Raghuvanahalli. Avoid underpasses and review nearby shelters.',
+        messageKn:
+          '[DEMO — NOT ACTUALLY SENT] ಡಿಸಾಸ್ಟರ್‌ಗಾರ್ಡ್ ಎಚ್ಚರಿಕೆ: ಕನಕಪುರ ರಸ್ತೆ · ರಘುವನಹಳ್ಳಿಯಲ್ಲಿ ಭಾರೀ ಮಳೆ. ತಗ್ಗು ಪ್ರದೇಶಗಳನ್ನು ತಪ್ಪಿಸಿ.',
+        messageHi:
+          '[DEMO — NOT ACTUALLY SENT] डिज़ास्टरगार्ड चेतावनी: कनकपुरा रोड · रघुवनहल्ली में भारी वर्षा। निचले अंडरपास से दूर रहें।',
+        totalRecipients: 4,
+        queuedCount: 1,
+        sentCount: 1,
+        deliveredCount: 1,
+        failedCount: 1,
+        isDemoSimulation: true,
+        createdBy: 'demo-official-1',
+        createdByName: 'Dr. Meera Deshmukh (SDMA Operations)',
+        createdAt: iso(-28),
+        updatedAt: iso(-12),
+        deliveries: [
+          {
+            id: 'demo-sms-del-1',
+            campaignId: 'demo-sms-1',
+            recipientUserId: 'demo-citizen-1',
+            recipientName: 'Aarav Sharma',
+            maskedPhone: '+91 ******1001',
+            phoneVerified: false,
+            preferredLanguage: 'en',
+            localizedMessage:
+              '[DEMO — NOT ACTUALLY SENT] DisasterGuard Warning: Heavy Rainfall in Kanakapura Road · Raghuvanahalli. Avoid underpasses and review nearby shelters.',
+            status: 'delivered',
+            statusNote: 'DEMO SIMULATION — Handset receipt simulated; no real SMS sent.',
+            updatedAt: iso(-12),
+          },
+          {
+            id: 'demo-sms-del-2',
+            campaignId: 'demo-sms-1',
+            recipientUserId: 'demo-responder-2',
+            recipientName: 'Rohan Kulkarni (Medical Team M-02)',
+            maskedPhone: '+91 ******2009',
+            phoneVerified: false,
+            preferredLanguage: 'kn',
+            localizedMessage:
+              '[DEMO — NOT ACTUALLY SENT] ಡಿಸಾಸ್ಟರ್‌ಗಾರ್ಡ್ ಎಚ್ಚರಿಕೆ: ಕನಕಪುರ ರಸ್ತೆ · ರಘುವನಹಳ್ಳಿಯಲ್ಲಿ ಭಾರೀ ಮಳೆ. ತಗ್ಗು ಪ್ರದೇಶಗಳನ್ನು ತಪ್ಪಿಸಿ.',
+            status: 'sent',
+            statusNote: 'DEMO SIMULATION — Dispatched to simulated gateway queue.',
+            updatedAt: iso(-18),
+          },
+          {
+            id: 'demo-sms-del-3',
+            campaignId: 'demo-sms-1',
+            recipientUserId: 'demo-responder-1',
+            recipientName: 'Kavya Nair (Unit R-04)',
+            maskedPhone: '+91 ******2002',
+            phoneVerified: false,
+            preferredLanguage: 'en',
+            localizedMessage:
+              '[DEMO — NOT ACTUALLY SENT] DisasterGuard Warning: Heavy Rainfall in Kanakapura Road · Raghuvanahalli. Avoid underpasses and review nearby shelters.',
+            status: 'queued',
+            statusNote: 'DEMO SIMULATION — Queued for simulated batch dispatch.',
+            updatedAt: iso(-28),
+          },
+          {
+            id: 'demo-sms-del-4',
+            campaignId: 'demo-sms-1',
+            recipientUserId: 'demo-admin-1',
+            recipientName: 'Vikram Rao (Platform Admin)',
+            maskedPhone: '+91 ******4004',
+            phoneVerified: false,
+            preferredLanguage: 'en',
+            localizedMessage:
+              '[DEMO — NOT ACTUALLY SENT] DisasterGuard Warning: Heavy Rainfall in Kanakapura Road · Raghuvanahalli. Avoid underpasses and review nearby shelters.',
+            status: 'failed',
+            statusNote: 'DEMO SIMULATION — Simulated carrier timeout (Zero-cost mock failure).',
+            updatedAt: iso(-12),
+          },
+        ],
       },
     ],
   };

@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, CheckSquare, ExternalLink, RotateCcw, Square } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { translateCategory } from '../i18n/translations';
 import { computeChecklistProgress } from '../lib/rules';
 import { apiRequest } from '../services/api';
 import type { PreparednessGuide } from '../types/domain';
@@ -7,41 +9,8 @@ import type { PreparednessGuide } from '../types/domain';
 const GUIDES_CACHE_KEY = 'disasterguard_cached_guides_v1';
 const CHECKLIST_STORAGE_KEY = 'disasterguard_checklist_v1';
 
-const MASTER_CHECKLISTS: Array<{
-  section: string;
-  items: Array<{ id: string; label: string }>;
-}> = [
-  {
-    section: 'Household Emergency Kit Checklist',
-    items: [
-      { id: 'kit-water', label: '3-day drinking water supply (3 liters per person/day)' },
-      { id: 'kit-food', label: 'Non-perishable dry rations & manual opener' },
-      { id: 'kit-meds', label: 'First aid kit, ORS sachets, and 7-day prescription meds' },
-      { id: 'kit-light', label: 'Waterproof LED flashlight, spare batteries, and power bank' },
-      { id: 'kit-radio', label: 'Battery-powered AM/FM radio & emergency whistle' },
-    ],
-  },
-  {
-    section: 'Important Documents & Evacuation Checklist',
-    items: [
-      { id: 'doc-ids', label: 'Aadhaar, passport, and medical cards sealed in waterproof pouch' },
-      { id: 'doc-cash', label: 'Small denomination cash reserve & emergency contact card' },
-      { id: 'evac-bag', label: 'Grab-and-go bag packed with sturdy closed-toe shoes' },
-    ],
-  },
-  {
-    section: 'Family Communication Plan',
-    items: [
-      { id: 'fam-meeting', label: 'Agreed neighborhood & out-of-zone family meeting point' },
-      { id: 'fam-contact', label: 'Designated out-of-city relative as central check-in contact' },
-      { id: 'fam-valves', label: 'All adults know how to turn off electricity, gas, and water mains' },
-    ],
-  },
-];
-
-const ALL_ITEM_IDS = MASTER_CHECKLISTS.flatMap((s) => s.items.map((i) => i.id));
-
 export const PreparednessPage: React.FC = () => {
+  const { t, language } = useAuth();
   const [guides, setGuides] = useState<PreparednessGuide[]>(() => {
     try {
       const raw = localStorage.getItem(GUIDES_CACHE_KEY);
@@ -97,7 +66,11 @@ export const PreparednessPage: React.FC = () => {
     });
   };
 
-  const progress = computeChecklistProgress(checkedIds, ALL_ITEM_IDS.length);
+  const totalChecklistItems = t.preparednessPage.checklistSections.reduce(
+    (sum, s) => sum + s.items.length,
+    0,
+  );
+  const progress = computeChecklistProgress(checkedIds, totalChecklistItems);
   const activeGuide = guides.find((g) => g.slug === selectedSlug) || guides[0];
 
   return (
@@ -105,15 +78,13 @@ export const PreparednessPage: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-[#0B1F3A]">
-            Disaster Preparedness Resource Center
+            {t.preparednessPage.title}
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Verified safety procedures and household checklists cached locally for offline access.
-          </p>
+          <p className="mt-1 text-sm text-slate-600">{t.preparednessPage.subtitle}</p>
         </div>
         {cachedAt && (
           <span className="text-xs font-mono text-slate-500 tabular-nums">
-            Offline cache synced: {new Date(cachedAt).toLocaleString()}
+            {t.preparednessPage.offlineCacheSynced}: {new Date(cachedAt).toLocaleString()}
           </span>
         )}
       </div>
@@ -123,10 +94,10 @@ export const PreparednessPage: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
           <div>
             <h2 className="font-display text-lg font-bold text-[#0B1F3A]">
-              Household Preparedness & Family Communication Checklists
+              {t.preparednessPage.checklistHeading}
             </h2>
             <p className="mt-0.5 text-xs text-slate-600">
-              Completed{' '}
+              {t.preparednessPage.completedLabel}{' '}
               <span className="font-mono font-semibold text-teal-800 tabular-nums">
                 {progress.completed} / {progress.total} ({progress.percent}%)
               </span>
@@ -141,7 +112,7 @@ export const PreparednessPage: React.FC = () => {
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Reset Checklist</span>
+            <span>{t.preparednessPage.resetChecklistBtn}</span>
           </button>
         </div>
 
@@ -153,9 +124,9 @@ export const PreparednessPage: React.FC = () => {
         </div>
 
         <div className="mt-5 grid gap-6 md:grid-cols-3">
-          {MASTER_CHECKLISTS.map((group) => (
-            <div key={group.section} className="space-y-2.5">
-              <h3 className="text-xs font-bold text-[#0B1F3A]">{group.section}</h3>
+          {t.preparednessPage.checklistSections.map((group) => (
+            <div key={group.sectionKey} className="space-y-2.5">
+              <h3 className="text-xs font-bold text-[#0B1F3A]">{group.title}</h3>
               <ul className="space-y-2">
                 {group.items.map((item) => {
                   const checked = checkedIds.includes(item.id);
@@ -198,10 +169,14 @@ export const PreparednessPage: React.FC = () => {
                   : 'text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {g.category}
+              {translateCategory(t, g.category)}
             </button>
           ))}
         </div>
+
+        {language !== 'en' && (
+          <p className="text-[11px] text-slate-500 px-1">{t.common.translationNotice}</p>
+        )}
 
         {activeGuide && (
           <article className="rounded-xl border border-slate-200 bg-white p-6 space-y-6">
@@ -209,14 +184,18 @@ export const PreparednessPage: React.FC = () => {
               <div>
                 <div className="flex items-center gap-2 text-xs font-semibold text-teal-800">
                   <BookOpen className="h-4 w-4" aria-hidden="true" />
-                  <span>{activeGuide.category} Safety Protocol</span>
+                  <span>
+                    {translateCategory(t, activeGuide.category)} {t.preparednessPage.safetyProtocolSuffix}
+                  </span>
                 </div>
                 <h2 className="mt-1 font-display text-xl font-bold text-[#0B1F3A]">
                   {activeGuide.title}
                 </h2>
               </div>
               <div className="text-xs text-slate-500 text-right">
-                <div>Reviewed: {activeGuide.reviewedAt}</div>
+                <div>
+                  {t.preparednessPage.reviewedLabel}: {activeGuide.reviewedAt}
+                </div>
                 {activeGuide.sourceUrl ? (
                   <a
                     href={activeGuide.sourceUrl}
@@ -235,7 +214,7 @@ export const PreparednessPage: React.FC = () => {
 
             <div className="grid gap-6 md:grid-cols-3">
               <div>
-                <h3 className="text-sm font-bold text-[#0B1F3A]">Before the Disaster</h3>
+                <h3 className="text-sm font-bold text-[#0B1F3A]">{t.preparednessPage.beforeTitle}</h3>
                 <ul className="mt-2 space-y-2 text-xs text-slate-700 list-disc pl-4">
                   {activeGuide.beforeSteps.map((s, idx) => (
                     <li key={idx}>{s}</li>
@@ -243,7 +222,7 @@ export const PreparednessPage: React.FC = () => {
                 </ul>
               </div>
               <div>
-                <h3 className="text-sm font-bold text-amber-800">During the Disaster</h3>
+                <h3 className="text-sm font-bold text-amber-800">{t.preparednessPage.duringTitle}</h3>
                 <ul className="mt-2 space-y-2 text-xs text-slate-700 list-disc pl-4">
                   {activeGuide.duringSteps.map((s, idx) => (
                     <li key={idx}>{s}</li>
@@ -251,7 +230,7 @@ export const PreparednessPage: React.FC = () => {
                 </ul>
               </div>
               <div>
-                <h3 className="text-sm font-bold text-teal-800">After the Disaster</h3>
+                <h3 className="text-sm font-bold text-teal-800">{t.preparednessPage.afterTitle}</h3>
                 <ul className="mt-2 space-y-2 text-xs text-slate-700 list-disc pl-4">
                   {activeGuide.afterSteps.map((s, idx) => (
                     <li key={idx}>{s}</li>
@@ -262,7 +241,7 @@ export const PreparednessPage: React.FC = () => {
 
             <div className="grid gap-6 border-t border-slate-200 pt-5 md:grid-cols-3">
               <div>
-                <h3 className="text-xs font-bold text-slate-900">Emergency Kit Items</h3>
+                <h3 className="text-xs font-bold text-slate-900">{t.preparednessPage.kitItemsTitle}</h3>
                 <ul className="mt-2 space-y-1.5 text-xs text-slate-600 list-disc pl-4">
                   {activeGuide.kitItems.map((k, idx) => (
                     <li key={idx}>{k}</li>
@@ -270,7 +249,7 @@ export const PreparednessPage: React.FC = () => {
                 </ul>
               </div>
               <div>
-                <h3 className="text-xs font-bold text-slate-900">Key Precautions</h3>
+                <h3 className="text-xs font-bold text-slate-900">{t.preparednessPage.precautionsTitle}</h3>
                 <ul className="mt-2 space-y-1.5 text-xs text-slate-600 list-disc pl-4">
                   {activeGuide.precautions.map((p, idx) => (
                     <li key={idx}>{p}</li>
@@ -278,7 +257,7 @@ export const PreparednessPage: React.FC = () => {
                 </ul>
               </div>
               <div>
-                <h3 className="text-xs font-bold text-red-700">Actions to Avoid</h3>
+                <h3 className="text-xs font-bold text-red-700">{t.preparednessPage.avoidTitle}</h3>
                 <ul className="mt-2 space-y-1.5 text-xs text-red-900 list-disc pl-4">
                   {activeGuide.avoidActions.map((a, idx) => (
                     <li key={idx}>{a}</li>

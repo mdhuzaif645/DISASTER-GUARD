@@ -14,6 +14,7 @@ import {
 import { LeafletDisasterMap } from '../components/LeafletDisasterMap';
 import { SeverityText, StatusText } from '../components/SeverityLabel';
 import { useAuth } from '../context/AuthContext';
+import { translateCategory, translateStatus } from '../i18n/translations';
 import { computeChecklistProgress } from '../lib/rules';
 import { apiRequest } from '../services/api';
 import type {
@@ -26,7 +27,7 @@ import type {
 } from '../types/domain';
 
 export const CitizenDashboard: React.FC = () => {
-  const { user, isDemo } = useAuth();
+  const { user, isDemo, t } = useAuth();
   const [alerts, setAlerts] = useState<DisasterAlert[]>([]);
   const [shelters, setShelters] = useState<ShelterResource[]>([]);
   const [reports, setReports] = useState<CommunityReport[]>([]);
@@ -73,13 +74,13 @@ export const CitizenDashboard: React.FC = () => {
       {/* Welcome & Quick SOS Action */}
       <div className="rounded-xl border border-slate-200 bg-white p-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-xs font-semibold text-teal-800">Citizen Safety Portal</p>
+          <p className="text-xs font-semibold text-teal-800">{t.citizenDashboard.portalLabel}</p>
           <h1 className="mt-1 font-display text-2xl font-bold text-[#0B1F3A]">
-            Welcome, {user?.fullName}
+            {t.citizenDashboard.welcomePrefix} {user?.fullName}
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-600">
-            {user?.city ? `${user.city} · ` : ''}Stay informed with verified alerts, nearby
-            shelters, and household readiness tools.
+            {user?.city ? `${user.city} · ` : ''}
+            {t.citizenDashboard.subtitle}
           </p>
         </div>
 
@@ -89,14 +90,14 @@ export const CitizenDashboard: React.FC = () => {
             className="inline-flex items-center gap-2 rounded-lg border border-teal-700 bg-white px-4 py-2.5 text-xs sm:text-sm font-semibold text-teal-800 hover:bg-teal-50 whitespace-nowrap"
           >
             <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-            <span>I Am Safe Check-In</span>
+            <span>{t.citizenDashboard.safeCheckInBtn}</span>
           </Link>
           <Link
             to="/app/sos"
             className="inline-flex items-center gap-2 rounded-lg bg-red-700 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-red-800 whitespace-nowrap"
           >
             <Siren className="h-4 w-4" aria-hidden="true" />
-            <span>Quick SOS Emergency</span>
+            <span>{t.citizenDashboard.quickSosBtn}</span>
           </Link>
         </div>
       </div>
@@ -104,43 +105,45 @@ export const CitizenDashboard: React.FC = () => {
       {/* KPI Summary Strip */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="text-xs text-slate-500">Active Alerts</div>
+          <div className="text-xs text-slate-500">{t.citizenDashboard.kpiActiveAlerts}</div>
           <div className="mt-1 text-2xl font-bold text-[#0B1F3A] tabular-nums">{alerts.length}</div>
           <Link to="/app/alerts" className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-teal-800 hover:underline">
-            <span>View Alerts</span>
+            <span>{t.citizenDashboard.kpiViewAlerts}</span>
             <ArrowRight className="h-3 w-3" />
           </Link>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="text-xs text-slate-500">My Active SOS Requests</div>
+          <div className="text-xs text-slate-500">{t.citizenDashboard.kpiMySos}</div>
           <div className="mt-1 text-2xl font-bold text-[#0B1F3A] tabular-nums">
             {incidents.filter((i) => i.status !== 'Resolved' && i.status !== 'Cancelled').length}
           </div>
           <Link to="/app/sos" className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-teal-800 hover:underline">
-            <span>Track SOS</span>
+            <span>{t.citizenDashboard.kpiTrackSos}</span>
             <ArrowRight className="h-3 w-3" />
           </Link>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="text-xs text-slate-500">Preparedness Checklist</div>
+          <div className="text-xs text-slate-500">{t.citizenDashboard.kpiChecklist}</div>
           <div className="mt-1 text-2xl font-bold text-[#0F766E] tabular-nums">
             {checklistProgress.percent}%
           </div>
           <Link to="/app/preparedness" className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-teal-800 hover:underline">
-            <span>{checklistProgress.completed}/{checklistProgress.total} items ready</span>
+            <span>
+              {checklistProgress.completed}/{checklistProgress.total} {t.citizenDashboard.kpiItemsReady}
+            </span>
             <ArrowRight className="h-3 w-3" />
           </Link>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="text-xs text-slate-500">Family Safety Status</div>
-          <div className="mt-1 text-base font-bold text-[#0B1F3A] capitalize">
-            {checkIns[0] ? checkIns[0].status.replace('_', ' ') : 'No check-in yet'}
+          <div className="text-xs text-slate-500">{t.citizenDashboard.kpiFamilySafety}</div>
+          <div className="mt-1 text-base font-bold text-[#0B1F3A]">
+            {checkIns[0] ? translateStatus(t, checkIns[0].status) : t.citizenDashboard.kpiNoCheckinYet}
           </div>
           <Link to="/app/family" className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-teal-800 hover:underline">
-            <span>Manage Family</span>
+            <span>{t.citizenDashboard.kpiManageFamily}</span>
             <ArrowRight className="h-3 w-3" />
           </Link>
         </div>
@@ -155,22 +158,22 @@ export const CitizenDashboard: React.FC = () => {
               <div className="flex items-center gap-2 min-w-0">
                 <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0" aria-hidden="true" />
                 <h2 className="font-display text-base font-bold text-[#0B1F3A] truncate">
-                  Relevant Active Disaster Alerts
+                  {t.citizenDashboard.relevantAlertsTitle}
                 </h2>
               </div>
               <Link to="/app/alerts" className="text-xs font-semibold text-teal-800 hover:underline whitespace-nowrap shrink-0">
-                All Alerts →
+                {t.citizenDashboard.allAlertsLink}
               </Link>
             </div>
             {alerts.length === 0 ? (
-              <p className="py-4 text-xs text-slate-500">No active alerts currently published.</p>
+              <p className="py-4 text-xs text-slate-500">{t.citizenDashboard.noPublishedAlerts}</p>
             ) : (
               <ul className="divide-y divide-slate-100">
                 {alerts.slice(0, 3).map((a) => (
                   <li key={a.id} className="py-3">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <SeverityText severity={a.severity} />
-                      <span className="text-slate-500">{a.category}</span>
+                      <span className="text-slate-500">{translateCategory(t, a.category)}</span>
                     </div>
                     <h3 className="mt-1 text-sm font-semibold text-slate-900 break-words">{a.title}</h3>
                     <p className="mt-0.5 text-xs text-slate-600">{a.affectedArea}</p>
@@ -183,10 +186,10 @@ export const CitizenDashboard: React.FC = () => {
           <section className="rounded-xl border border-slate-200 bg-white p-5">
             <div className="mb-3 flex items-center justify-between gap-2">
               <h2 className="font-display text-base font-bold text-[#0B1F3A]">
-                Disaster Map Preview
+                {t.citizenDashboard.mapPreviewTitle}
               </h2>
               <Link to="/app/map" className="text-xs font-semibold text-teal-800 hover:underline whitespace-nowrap shrink-0">
-                Open Full Map →
+                {t.citizenDashboard.openFullMap}
               </Link>
             </div>
             <LeafletDisasterMap
@@ -206,16 +209,16 @@ export const CitizenDashboard: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Building2 className="h-4 w-4 text-teal-700" aria-hidden="true" />
                 <h2 className="font-display text-base font-bold text-[#0B1F3A]">
-                  Nearby Shelters & Hospitals
+                  {t.citizenDashboard.nearbySheltersTitle}
                 </h2>
               </div>
               <Link to="/app/shelters" className="text-xs font-semibold text-teal-800 hover:underline">
-                View All →
+                {t.common.viewAll} →
               </Link>
             </div>
             <div className="mt-3 space-y-3 text-xs">
               <div>
-                <p className="font-semibold text-slate-700">Shelters & Relief Hubs</p>
+                <p className="font-semibold text-slate-700">{t.citizenDashboard.sheltersHubsSub}</p>
                 {nearbyShelters.map((s) => (
                   <div key={s.id} className="mt-1.5 flex items-center justify-between border-b border-slate-100 pb-1.5">
                     <span className="text-slate-900 truncate pr-2">{s.name}</span>
@@ -224,7 +227,7 @@ export const CitizenDashboard: React.FC = () => {
                 ))}
               </div>
               <div>
-                <p className="font-semibold text-slate-700">Hospitals & Medical Triage</p>
+                <p className="font-semibold text-slate-700">{t.citizenDashboard.hospitalsSub}</p>
                 {nearbyHospitals.map((h) => (
                   <div key={h.id} className="mt-1.5 flex items-center justify-between border-b border-slate-100 pb-1.5">
                     <span className="text-slate-900 truncate pr-2">{h.name}</span>
@@ -240,18 +243,18 @@ export const CitizenDashboard: React.FC = () => {
               <div className="flex items-center gap-2">
                 <FileText className="h-4 w-4 text-slate-700" aria-hidden="true" />
                 <h2 className="font-display text-base font-bold text-[#0B1F3A]">
-                  Recent Community Reports
+                  {t.citizenDashboard.recentReportsTitle}
                 </h2>
               </div>
               <Link to="/app/reports" className="text-xs font-semibold text-teal-800 hover:underline">
-                Report Hazard →
+                {t.citizenDashboard.reportHazardLink}
               </Link>
             </div>
             <ul className="mt-2 divide-y divide-slate-100 text-xs">
               {reports.slice(0, 3).map((r) => (
                 <li key={r.id} className="py-2.5 flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="font-semibold text-slate-900">{r.category}</div>
+                    <div className="font-semibold text-slate-900">{translateCategory(t, r.category)}</div>
                     <div className="text-slate-500 truncate">{r.locationText}</div>
                   </div>
                   <StatusText status={r.status} />
@@ -265,11 +268,11 @@ export const CitizenDashboard: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Bell className="h-4 w-4 text-teal-700" aria-hidden="true" />
                 <h2 className="font-display text-base font-bold text-[#0B1F3A]">
-                  Recent Notifications ({unreadNotifs.length} unread)
+                  {t.citizenDashboard.recentNotificationsTitle} ({unreadNotifs.length} {t.citizenDashboard.unreadSuffix})
                 </h2>
               </div>
               <Link to="/app/notifications" className="text-xs font-semibold text-teal-800 hover:underline">
-                Inbox →
+                {t.citizenDashboard.inboxLink}
               </Link>
             </div>
             <ul className="mt-2 divide-y divide-slate-100 text-xs">
@@ -280,17 +283,17 @@ export const CitizenDashboard: React.FC = () => {
                 </li>
               ))}
               {notifications.length === 0 && (
-                <li className="py-3 text-slate-500">No recent notifications.</li>
+                <li className="py-3 text-slate-500">{t.citizenDashboard.noRecentNotifications}</li>
               )}
             </ul>
             <div className="mt-3 flex gap-3 border-t border-slate-100 pt-3 text-xs font-medium">
               <Link to="/app/preparedness" className="inline-flex items-center gap-1 text-teal-800 hover:underline">
                 <BookOpen className="h-3.5 w-3.5" />
-                <span>Guides</span>
+                <span>{t.citizenDashboard.guidesLink}</span>
               </Link>
               <Link to="/app/assistant" className="inline-flex items-center gap-1 text-teal-800 hover:underline">
                 <Users className="h-3.5 w-3.5" />
-                <span>Ask AI Assistant</span>
+                <span>{t.citizenDashboard.askAiLink}</span>
               </Link>
             </div>
           </section>

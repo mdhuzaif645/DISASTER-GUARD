@@ -829,6 +829,17 @@ operationsRouter.post(
         isDemo: false,
       });
 
+      if (updated?.citizen_id) {
+        await createNotification({
+          userId: String(updated.citizen_id),
+          eventType: 'sos_update',
+          title: `Responder Assigned to ${updated.reference_code || incidentId}`,
+          body: body.note || 'An emergency response unit has been assigned to your SOS request.',
+          linkPath: '/app/sos',
+          isDemo: false,
+        });
+      }
+
       await recordAuditLog({
         actorId: user.id,
         actorRole: user.role,
@@ -878,6 +889,14 @@ operationsRouter.post(
             changedByName: user.fullName,
             createdAt: nowIso,
           });
+          await createNotification({
+            userId: inc.citizenId,
+            eventType: 'sos_status_update',
+            title: `[Demo] Responder Accepted ${inc.referenceCode}`,
+            body: `${user.fullName} accepted your SOS assignment and is preparing dispatch.`,
+            linkPath: '/app/sos',
+            isDemo: true,
+          });
         } else {
           inc.assignmentStatus = 'declined';
           inc.assignedResponderId = null;
@@ -891,6 +910,14 @@ operationsRouter.post(
             changedBy: user.id,
             changedByName: user.fullName,
             createdAt: nowIso,
+          });
+          await createNotification({
+            userId: inc.citizenId,
+            eventType: 'sos_status_update',
+            title: `[Demo] SOS ${inc.referenceCode} Returned Under Review`,
+            body: 'Operations center is reassigning another available unit to your request.',
+            linkPath: '/app/sos',
+            isDemo: true,
           });
         }
         inc.updatedAt = nowIso;
@@ -910,6 +937,12 @@ operationsRouter.post(
         throw new AppError(403, 'Access denied: this incident is not assigned to you.', 'FORBIDDEN_INCIDENT');
       }
 
+      const { data: incRow } = await admin
+        .from('incidents')
+        .select('citizen_id, reference_code')
+        .eq('id', incidentId)
+        .maybeSingle();
+
       if (body.action === 'accept') {
         await admin
           .from('incident_assignments')
@@ -922,6 +955,16 @@ operationsRouter.post(
           note: 'Responder accepted assignment.',
           changed_by: user.id,
         });
+        if (incRow?.citizen_id) {
+          await createNotification({
+            userId: String(incRow.citizen_id),
+            eventType: 'sos_status_update',
+            title: `Responder Accepted ${incRow.reference_code || incidentId}`,
+            body: 'Your assigned responder accepted the request and is preparing dispatch.',
+            linkPath: '/app/sos',
+            isDemo: false,
+          });
+        }
       } else {
         await admin
           .from('incident_assignments')
@@ -934,6 +977,16 @@ operationsRouter.post(
           note: `Responder declined: ${body.reason || 'Unavailable'}`,
           changed_by: user.id,
         });
+        if (incRow?.citizen_id) {
+          await createNotification({
+            userId: String(incRow.citizen_id),
+            eventType: 'sos_status_update',
+            title: `SOS ${incRow.reference_code || incidentId} Returned Under Review`,
+            body: 'Operations center is assigning another responder unit.',
+            linkPath: '/app/sos',
+            isDemo: false,
+          });
+        }
       }
 
       res.json({ ok: true });
@@ -997,6 +1050,16 @@ operationsRouter.patch('/incidents/:id/status', authenticateRequest, async (req,
         linkPath: '/app/sos',
         isDemo: true,
       });
+      if (user.role === 'government_official' && inc.assignedResponderId) {
+        await createNotification({
+          userId: inc.assignedResponderId,
+          eventType: 'sos_status_update',
+          title: `[Demo] Dispatch Update ${inc.referenceCode}: ${body.status}`,
+          body: body.note || `Status updated by ${user.fullName}.`,
+          linkPath: '/app/responder/incidents',
+          isDemo: true,
+        });
+      }
       await recordAuditLog({
         actorId: user.id,
         actorName: user.fullName,
@@ -1063,6 +1126,25 @@ operationsRouter.patch('/incidents/:id/status', authenticateRequest, async (req,
       linkPath: '/app/sos',
       isDemo: false,
     });
+
+    if (user.role === 'government_official') {
+      const { data: activeAssign } = await admin
+        .from('incident_assignments')
+        .select('responder_id')
+        .eq('incident_id', incidentId)
+        .in('assignment_status', ['pending', 'accepted'])
+        .maybeSingle();
+      if (activeAssign?.responder_id) {
+        await createNotification({
+          userId: String(activeAssign.responder_id),
+          eventType: 'sos_status_update',
+          title: `Dispatch Update ${current.reference_code}: ${body.status}`,
+          body: body.note || `Status updated by Government Official.`,
+          linkPath: '/app/responder/incidents',
+          isDemo: false,
+        });
+      }
+    }
 
     await recordAuditLog({
       actorId: user.id,

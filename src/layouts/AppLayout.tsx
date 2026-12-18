@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -16,6 +16,7 @@ import {
   Menu,
   MessageSquare,
   RotateCcw,
+  Send,
   Settings,
   Shield,
   ShieldAlert,
@@ -26,8 +27,9 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { formatRoleLabel } from '../lib/rules';
-import type { UserRole } from '../types/domain';
+import { translateRole } from '../i18n/translations';
+import { apiRequest } from '../services/api';
+import type { AppNotification, UserRole } from '../types/domain';
 import { LanguageSelector } from '../components/LanguageSelector';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { PWAInstallButton } from '../components/PWAInstallButton';
@@ -36,13 +38,38 @@ interface NavItem {
   label: string;
   to: string;
   icon: React.ComponentType<{ className?: string }>;
+  badgeCount?: number;
 }
 
 export const AppLayout: React.FC = () => {
-  const { user, isDemo, t, logout, enterDemoMode, resetDemoMode } = useAuth();
+  const { user, isDemo, language, t, logout, enterDemoMode, resetDemoMode } = useAuth();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const loadUnreadCount = useCallback(async () => {
+    if (!user) return;
+    try {
+      const res = await apiRequest<{ notifications: AppNotification[] }>('/api/notifications');
+      setUnreadCount(res.notifications.filter((n) => !n.isRead).length);
+    } catch {
+      // ignore if offline
+    }
+  }, [user]);
+
+  useEffect(() => {
+    void loadUnreadCount();
+    const handler = () => {
+      void loadUnreadCount();
+    };
+    window.addEventListener('disasterguard:notifications-updated', handler);
+    const interval = window.setInterval(handler, 30_000);
+    return () => {
+      window.removeEventListener('disasterguard:notifications-updated', handler);
+      window.clearInterval(interval);
+    };
+  }, [loadUnreadCount]);
 
   if (!user) return null;
 
@@ -57,7 +84,7 @@ export const AppLayout: React.FC = () => {
       { label: t.nav.preparedness, to: '/app/preparedness', icon: BookOpen },
       { label: t.nav.family, to: '/app/family', icon: Users },
       { label: t.nav.aiAssistant, to: '/app/assistant', icon: MessageSquare },
-      { label: t.nav.notifications, to: '/app/notifications', icon: Bell },
+      { label: t.nav.notifications, to: '/app/notifications', icon: Bell, badgeCount: unreadCount },
       { label: t.nav.profile, to: '/app/profile', icon: User },
     ],
     emergency_responder: [
@@ -66,19 +93,20 @@ export const AppLayout: React.FC = () => {
       { label: t.nav.incidentMap, to: '/app/map', icon: MapIcon },
       { label: t.nav.responseHistory, to: '/app/responder/history', icon: History },
       { label: t.nav.shelters, to: '/app/shelters', icon: Building2 },
-      { label: t.nav.notifications, to: '/app/notifications', icon: Bell },
+      { label: t.nav.notifications, to: '/app/notifications', icon: Bell, badgeCount: unreadCount },
       { label: t.nav.profile, to: '/app/profile', icon: User },
     ],
     government_official: [
       { label: t.nav.dashboard, to: '/app/official', icon: LayoutDashboard },
       { label: t.nav.alertManagement, to: '/app/official/alerts', icon: AlertTriangle },
+      { label: t.nav.smsSimulation, to: '/app/official/sms', icon: Send },
       { label: t.nav.incidentManagement, to: '/app/official/incidents', icon: Siren },
       { label: t.nav.responderManagement, to: '/app/official/responders', icon: Users },
       { label: t.nav.shelterManagement, to: '/app/shelters', icon: Building2 },
       { label: t.nav.reports, to: '/app/reports', icon: ClipboardCheck },
       { label: t.nav.map, to: '/app/map', icon: MapIcon },
       { label: t.nav.analytics, to: '/app/official/analytics', icon: BarChart3 },
-      { label: t.nav.notifications, to: '/app/notifications', icon: Bell },
+      { label: t.nav.notifications, to: '/app/notifications', icon: Bell, badgeCount: unreadCount },
       { label: t.nav.profile, to: '/app/profile', icon: User },
     ],
     system_administrator: [
@@ -102,6 +130,7 @@ export const AppLayout: React.FC = () => {
 
   const handleSwitchDemoRole = async (role: UserRole) => {
     const res = await enterDemoMode(role);
+    window.dispatchEvent(new Event('disasterguard:notifications-updated'));
     navigate(res.redirectTo);
   };
 
@@ -109,6 +138,7 @@ export const AppLayout: React.FC = () => {
     setResetting(true);
     try {
       await resetDemoMode();
+      window.dispatchEvent(new Event('disasterguard:notifications-updated'));
     } finally {
       setResetting(false);
     }
@@ -127,7 +157,7 @@ export const AppLayout: React.FC = () => {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <label htmlFor="demo-role-switcher" className="text-amber-900 font-medium">
-                Demo Role:
+                {t.common.demoRoleLabel}:
               </label>
               <select
                 id="demo-role-switcher"
@@ -135,10 +165,10 @@ export const AppLayout: React.FC = () => {
                 onChange={(e) => void handleSwitchDemoRole(e.target.value as UserRole)}
                 className="rounded-md border border-amber-400 bg-white px-2 py-1 text-xs font-medium text-slate-900"
               >
-                <option value="citizen">Citizen</option>
-                <option value="emergency_responder">Emergency Responder</option>
-                <option value="government_official">Government Official</option>
-                <option value="system_administrator">System Administrator</option>
+                <option value="citizen">{t.roles.citizen}</option>
+                <option value="emergency_responder">{t.roles.emergency_responder}</option>
+                <option value="government_official">{t.roles.government_official}</option>
+                <option value="system_administrator">{t.roles.system_administrator}</option>
               </select>
               <button
                 type="button"
@@ -147,7 +177,7 @@ export const AppLayout: React.FC = () => {
                 className="inline-flex items-center gap-1 rounded-md border border-amber-400 bg-white px-2.5 py-1 text-xs font-medium text-amber-950 hover:bg-amber-50 disabled:opacity-60 whitespace-nowrap"
               >
                 <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                <span>{resetting ? 'Resetting...' : 'Reset Demo Data'}</span>
+                <span>{resetting ? t.common.resettingDemo : t.common.resetDemoData}</span>
               </button>
             </div>
           </div>
@@ -161,7 +191,7 @@ export const AppLayout: React.FC = () => {
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              aria-label="Toggle navigation menu"
+              aria-label={t.common.toggleMenu}
               aria-expanded={mobileMenuOpen}
               className="inline-flex items-center justify-center rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-50 lg:hidden shrink-0"
             >
@@ -173,10 +203,10 @@ export const AppLayout: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <div className="text-sm sm:text-base font-bold leading-tight tracking-tight text-[#0B1F3A] font-display">
-                  DisasterGuard
+                  {t.brandName}
                 </div>
                 <div className="text-[11px] font-medium leading-tight text-slate-600">
-                  K S Institute of Technology
+                  {t.institutionName}
                 </div>
               </div>
             </Link>
@@ -192,7 +222,7 @@ export const AppLayout: React.FC = () => {
                 {user.fullName}
               </div>
               <div className="text-[11px] text-teal-800 font-medium">
-                {formatRoleLabel(user.role)}
+                {translateRole(user.role, language)}
               </div>
             </div>
             <button
@@ -220,15 +250,25 @@ export const AppLayout: React.FC = () => {
                   to={item.to}
                   end={item.to.split('/').length <= 3}
                   className={({ isActive }) =>
-                    `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                    `flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                       isActive
                         ? 'bg-[#0B1F3A] text-white'
                         : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
                     }`
                   }
                 >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{item.label}</span>
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {typeof item.badgeCount === 'number' && item.badgeCount > 0 && (
+                    <span
+                      data-testid="nav-unread-count"
+                      className="rounded-md bg-red-600 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums"
+                    >
+                      {item.badgeCount}
+                    </span>
+                  )}
                 </NavLink>
               );
             })}
@@ -236,10 +276,10 @@ export const AppLayout: React.FC = () => {
 
           <div className="mt-auto pt-6 border-t border-slate-200 px-2">
             <p className="text-[11px] font-medium text-slate-500">
-              Emergency Helplines
+              {t.common.emergencyHelplinesTitle}
             </p>
             <p className="mt-1 font-mono text-xs text-slate-800 tabular-nums">
-              112 (Emergency) · 1078 (NDMA)
+              112 ({t.common.emergencyShort}) · 1078 ({t.common.disasterShort})
             </p>
           </div>
         </aside>
@@ -258,14 +298,16 @@ export const AppLayout: React.FC = () => {
             >
               <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
                 <div>
-                  <div className="text-sm font-bold text-[#0B1F3A]">DisasterGuard</div>
-                  <div className="text-[11px] text-slate-600">K S Institute of Technology</div>
-                  <div className="text-[11px] font-medium text-teal-800 mt-0.5">{formatRoleLabel(user.role)}</div>
+                  <div className="text-sm font-bold text-[#0B1F3A]">{t.brandName}</div>
+                  <div className="text-[11px] text-slate-600">{t.institutionName}</div>
+                  <div className="text-[11px] font-medium text-teal-800 mt-0.5">
+                    {translateRole(user.role, language)}
+                  </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
-                  aria-label="Close navigation menu"
+                  aria-label={t.common.closeMenu}
                   className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100"
                 >
                   <X className="h-4 w-4" />
@@ -284,15 +326,22 @@ export const AppLayout: React.FC = () => {
                       end={item.to.split('/').length <= 3}
                       onClick={() => setMobileMenuOpen(false)}
                       className={({ isActive }) =>
-                        `flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium ${
+                        `flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm font-medium ${
                           isActive
                             ? 'bg-[#0B1F3A] text-white'
                             : 'text-slate-700 hover:bg-slate-100'
                         }`
                       }
                     >
-                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>{item.label}</span>
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>{item.label}</span>
+                      </span>
+                      {typeof item.badgeCount === 'number' && item.badgeCount > 0 && (
+                        <span className="rounded-md bg-red-600 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums">
+                          {item.badgeCount}
+                        </span>
+                      )}
                     </NavLink>
                   );
                 })}

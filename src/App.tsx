@@ -19,16 +19,21 @@ import { PreparednessPage } from './pages/PreparednessPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ReportsPage } from './pages/ReportsPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { ResponderDashboard } from './pages/ResponderDashboard';
 import { SheltersPage } from './pages/SheltersPage';
+import { SmsCampaignsPage } from './pages/SmsCampaignsPage';
 import { SosPage } from './pages/SosPage';
 import type { UserRole } from './types/domain';
 
-const AuthLoadingScreen: React.FC = () => (
-  <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-600">
-    Verifying DisasterGuard session...
-  </div>
-);
+const AuthLoadingScreen: React.FC = () => {
+  const { t } = useAuth();
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-600">
+      {t.sessionVerifying}
+    </div>
+  );
+};
 
 const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, initializing } = useAuth();
@@ -68,6 +73,7 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/admin-setup" element={<AdminSetupPage />} />
 
           <Route
@@ -162,6 +168,14 @@ export default function App() {
               element={
                 <RequireRole roles={['government_official']}>
                   <OfficialDashboard mode="responders" />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="official/sms"
+              element={
+                <RequireRole roles={['government_official']}>
+                  <SmsCampaignsPage />
                 </RequireRole>
               }
             />

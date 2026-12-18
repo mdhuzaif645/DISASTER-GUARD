@@ -84,11 +84,70 @@ export type ReportStatus =
   | 'Rejected'
   | 'Resolved';
 
+export type SmsDeliveryStatus = 'queued' | 'sent' | 'delivered' | 'failed';
+
+export type SmsAudienceFilter =
+  | 'all_citizens_with_phone'
+  | 'all_users_with_phone'
+  | 'city_residents'
+  | 'responders_only'
+  | 'custom_selection';
+
+export interface SmsRecipientDelivery {
+  id: string;
+  campaignId: string;
+  recipientUserId?: string | null;
+  recipientName: string;
+  maskedPhone: string;
+  phoneVerified: false;
+  preferredLanguage: LanguageCode;
+  localizedMessage: string;
+  status: SmsDeliveryStatus;
+  statusNote?: string;
+  updatedAt: string;
+}
+
+export interface SmsCampaign {
+  id: string;
+  alertId?: string | null;
+  title: string;
+  severity: AlertSeverity;
+  affectedArea: string;
+  audienceFilter: SmsAudienceFilter;
+  targetCity?: string;
+  messageEn: string;
+  messageKn: string;
+  messageHi: string;
+  totalRecipients: number;
+  queuedCount: number;
+  sentCount: number;
+  deliveredCount: number;
+  failedCount: number;
+  isDemoSimulation: true;
+  createdBy: string;
+  createdByName?: string;
+  createdAt: string;
+  updatedAt: string;
+  deliveries: SmsRecipientDelivery[];
+}
+
+export interface SmsEligibleRecipient {
+  id: string;
+  fullName: string;
+  role: UserRole;
+  city?: string;
+  preferredLanguage: LanguageCode;
+  maskedPhone: string | null;
+  hasPhone: boolean;
+  phoneVerified: false;
+}
+
 export interface UserProfile {
   id: string;
   fullName: string;
   email: string;
   phone?: string;
+  phoneVerified?: false;
   preferredLanguage: LanguageCode;
   city?: string;
   address?: string;

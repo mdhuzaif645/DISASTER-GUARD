@@ -10,11 +10,12 @@ import {
 import { StatusText } from '../components/SeverityLabel';
 import { useAuth } from '../context/AuthContext';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { translatePriority, translateStatus } from '../i18n/translations';
 import { ApiError, apiRequest } from '../services/api';
 import type { IncidentPriority, SosIncident } from '../types/domain';
 
 export const SosPage: React.FC = () => {
-  const { user, isDemo, health } = useAuth();
+  const { user, isDemo, health, t } = useAuth();
   const isOnline = useOnlineStatus();
 
   const [incidents, setIncidents] = useState<SosIncident[]>([]);
@@ -54,7 +55,7 @@ export const SosPage: React.FC = () => {
   const handleGetGps = () => {
     setError(null);
     if (!navigator.geolocation) {
-      setError('Geolocation is unavailable on this browser. Please enter your location manually.');
+      setError(t.sosPage.geoUnavailable);
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -63,7 +64,7 @@ export const SosPage: React.FC = () => {
         setLongitude(Number(pos.coords.longitude.toFixed(6)));
       },
       () => {
-        setError('Unable to access GPS location. Enter your street/landmark manually below.');
+        setError(t.sosPage.geoDenied);
       },
       { enableHighAccuracy: true, timeout: 8000 },
     );
@@ -75,9 +76,7 @@ export const SosPage: React.FC = () => {
     setConfirmation(null);
 
     if (!isOnline) {
-      setError(
-        `Offline Mode: Your SOS request was NOT transmitted. Call official emergency services (${health?.emergencyHelplines.primary || '112'}) directly.`,
-      );
+      setError(t.sosPage.offlineBlockError);
       return;
     }
 
@@ -106,12 +105,13 @@ export const SosPage: React.FC = () => {
       setDescription('');
       setAccessibilityNotes('');
       setPhoto(null);
+      window.dispatchEvent(new Event('disasterguard:notifications-updated'));
       await loadIncidents();
     } catch (err) {
       setError(
         err instanceof ApiError
-          ? `SOS NOT submitted: ${err.message}`
-          : 'SOS request could not reach the server and was NOT submitted. Please call 112 in immediate danger.',
+          ? err.message
+          : t.sosPage.offlineBlockError,
       );
     } finally {
       setSubmitting(false);
@@ -124,6 +124,7 @@ export const SosPage: React.FC = () => {
         method: 'PATCH',
         body: JSON.stringify({ status: 'Cancelled', note: 'Cancelled by citizen' }),
       });
+      window.dispatchEvent(new Event('disasterguard:notifications-updated'));
       await loadIncidents();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to cancel SOS.');
@@ -136,24 +137,23 @@ export const SosPage: React.FC = () => {
         <div className="flex items-start gap-3">
           <PhoneCall className="h-5 w-5 text-red-700 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="text-xs text-red-950">
-            <p className="font-bold text-sm">Immediate Life-Threatening Emergency?</p>
+            <p className="font-bold text-sm">{t.sosPage.helplineBannerTitle}</p>
             <p className="mt-0.5">
-              DisasterGuard coordinates assistance requests and does not replace official emergency
-              services. Dial{' '}
+              {t.sosPage.helplineBannerBody}{' '}
               <span className="font-mono font-bold tabular-nums">
                 {health?.emergencyHelplines.primary || '112'}
               </span>{' '}
-              (National Emergency) or{' '}
+              ({t.common.emergencyShort}) /{' '}
               <span className="font-mono font-bold tabular-nums">
                 {health?.emergencyHelplines.ambulance || '108'}
               </span>{' '}
-              (Ambulance) directly.
+              ({t.common.ambulanceShort})
             </p>
           </div>
         </div>
         {isDemo && (
           <span className="text-xs font-semibold text-amber-900 bg-amber-100 border border-amber-300 rounded-md px-3 py-1">
-            Demo Mode: Simulated SOS Only
+            {t.sosPage.demoBadge}
           </span>
         )}
       </div>
@@ -164,7 +164,7 @@ export const SosPage: React.FC = () => {
           <div className="flex items-center gap-2.5 border-b border-slate-200 pb-4">
             <Siren className="h-5 w-5 text-red-700" aria-hidden="true" />
             <h1 className="font-display text-lg font-bold text-[#0B1F3A]">
-              Request Emergency Assistance (SOS)
+              {t.sosPage.formTitle}
             </h1>
           </div>
 
@@ -181,18 +181,16 @@ export const SosPage: React.FC = () => {
                 <CheckCircle2 className="h-4 w-4 text-emerald-700" />
                 <span>
                   {confirmation.simulated
-                    ? 'Simulated Demo SOS Logged'
-                    : 'SOS Request Confirmed & Logged'}
+                    ? t.sosPage.simulatedConfirmedTitle
+                    : t.sosPage.liveConfirmedTitle}
                 </span>
               </div>
               <p className="mt-1">
-                Reference Code:{' '}
+                {t.sosPage.referenceCodeLabel}:{' '}
                 <span className="font-mono font-bold tabular-nums">{confirmation.ref}</span>
               </p>
               {confirmation.simulated && (
-                <p className="mt-1 text-amber-900">
-                  Demo notice: No real emergency dispatch was transmitted.
-                </p>
+                <p className="mt-1 text-amber-900">{t.sosPage.demoNoDispatchNotice}</p>
               )}
             </div>
           )}
@@ -201,7 +199,7 @@ export const SosPage: React.FC = () => {
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="sos-type" className="block text-xs font-semibold text-slate-700">
-                  Incident Type *
+                  {t.sosPage.incidentTypeLabel}
                 </label>
                 <select
                   id="sos-type"
@@ -209,17 +207,26 @@ export const SosPage: React.FC = () => {
                   onChange={(e) => setIncidentType(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
                 >
-                  <option>Medical Evacuation Support</option>
-                  <option>Flood / Waterlogging Rescue</option>
-                  <option>Building Collapse / Trapped</option>
-                  <option>Fire / Electrical Hazard</option>
-                  <option>Stranded Commuters</option>
-                  <option>Food / Water / Essential Aid</option>
+                  {t.sosPage.incidentTypes.map((label, idx) => {
+                    const canonical = [
+                      'Medical Evacuation Support',
+                      'Flood / Waterlogging Rescue',
+                      'Building Collapse / Trapped',
+                      'Fire / Electrical Hazard',
+                      'Stranded Commuters',
+                      'Food / Water / Essential Aid',
+                    ][idx] || label;
+                    return (
+                      <option key={canonical} value={canonical}>
+                        {label}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
               <div>
                 <label htmlFor="sos-priority" className="block text-xs font-semibold text-slate-700">
-                  Urgency / Priority
+                  {t.sosPage.urgencyLabel}
                 </label>
                 <select
                   id="sos-priority"
@@ -227,24 +234,24 @@ export const SosPage: React.FC = () => {
                   onChange={(e) => setPriority(e.target.value as IncidentPriority)}
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
                 >
-                  <option value="Critical">Critical (Immediate Life Safety)</option>
-                  <option value="High">High</option>
-                  <option value="Medium">Medium</option>
-                  <option value="Low">Low</option>
+                  <option value="Critical">{t.sosPage.urgencyCritical}</option>
+                  <option value="High">{t.enums.incidentPriority.High}</option>
+                  <option value="Medium">{t.enums.incidentPriority.Medium}</option>
+                  <option value="Low">{t.enums.incidentPriority.Low}</option>
                 </select>
               </div>
             </div>
 
             <div>
               <label htmlFor="sos-desc" className="block text-xs font-semibold text-slate-700">
-                Emergency Description *
+                {t.sosPage.descriptionLabel}
               </label>
               <textarea
                 id="sos-desc"
                 required
                 minLength={8}
                 rows={3}
-                placeholder="Describe the situation, injuries, water level, or access obstacles..."
+                placeholder={t.sosPage.descriptionPlaceholder}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -254,7 +261,7 @@ export const SosPage: React.FC = () => {
             <div>
               <div className="flex items-center justify-between">
                 <label htmlFor="sos-loc" className="block text-xs font-semibold text-slate-700">
-                  Location Address / Landmark *
+                  {t.sosPage.locationLabel}
                 </label>
                 <button
                   type="button"
@@ -262,21 +269,21 @@ export const SosPage: React.FC = () => {
                   className="inline-flex items-center gap-1 text-xs font-medium text-teal-800 hover:underline"
                 >
                   <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Attach GPS Coordinates</span>
+                  <span>{t.sosPage.attachGpsBtn}</span>
                 </button>
               </div>
               <input
                 id="sos-loc"
                 required
                 minLength={3}
-                placeholder="Street, building, or landmark"
+                placeholder={t.sosPage.locationPlaceholder}
                 value={manualLocation}
                 onChange={(e) => setManualLocation(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
               {latitude != null && longitude != null && (
                 <p className="mt-1 text-[11px] font-mono text-teal-800 tabular-nums">
-                  GPS attached: {latitude}, {longitude}
+                  {t.sosPage.gpsAttachedPrefix}: {latitude}, {longitude}
                 </p>
               )}
             </div>
@@ -284,7 +291,7 @@ export const SosPage: React.FC = () => {
             <div className="grid gap-4 sm:grid-cols-3">
               <div>
                 <label htmlFor="sos-people" className="block text-xs font-semibold text-slate-700">
-                  People Needing Help *
+                  {t.sosPage.peopleCountLabel}
                 </label>
                 <input
                   id="sos-people"
@@ -299,7 +306,7 @@ export const SosPage: React.FC = () => {
               </div>
               <div>
                 <label htmlFor="sos-cname" className="block text-xs font-semibold text-slate-700">
-                  Contact Name *
+                  {t.sosPage.contactNameLabel}
                 </label>
                 <input
                   id="sos-cname"
@@ -311,7 +318,7 @@ export const SosPage: React.FC = () => {
               </div>
               <div>
                 <label htmlFor="sos-cphone" className="block text-xs font-semibold text-slate-700">
-                  Contact Phone *
+                  {t.sosPage.contactPhoneLabel}
                 </label>
                 <input
                   id="sos-cphone"
@@ -325,11 +332,11 @@ export const SosPage: React.FC = () => {
 
             <div>
               <label htmlFor="sos-access" className="block text-xs font-semibold text-slate-700">
-                Accessibility or Medical Assistance Notes (Optional)
+                {t.sosPage.accessibilityLabel}
               </label>
               <input
                 id="sos-access"
-                placeholder="e.g. Wheelchair needed, insulin dependent, elderly resident"
+                placeholder={t.sosPage.accessibilityPlaceholder}
                 value={accessibilityNotes}
                 onChange={(e) => setAccessibilityNotes(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -338,12 +345,12 @@ export const SosPage: React.FC = () => {
 
             <div>
               <label htmlFor="sos-photo" className="block text-xs font-semibold text-slate-700">
-                Optional Photo Attachment (JPEG / PNG / WebP, max 5 MB)
+                {t.sosPage.photoLabel}
               </label>
               <div className="mt-1 flex items-center gap-3">
                 <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100">
                   <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{photo ? photo.name : 'Choose Photo'}</span>
+                  <span>{photo ? photo.name : t.sosPage.choosePhotoBtn}</span>
                   <input
                     id="sos-photo"
                     type="file"
@@ -358,7 +365,7 @@ export const SosPage: React.FC = () => {
                     onClick={() => setPhoto(null)}
                     className="text-xs text-slate-500 hover:text-slate-900"
                   >
-                    Remove
+                    {t.common.remove}
                   </button>
                 )}
               </div>
@@ -369,7 +376,7 @@ export const SosPage: React.FC = () => {
               disabled={submitting}
               className="w-full rounded-lg bg-red-700 py-3 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-60 transition-colors"
             >
-              {submitting ? 'Submitting SOS Request...' : 'Submit SOS Emergency Request'}
+              {submitting ? t.sosPage.submittingSos : t.sosPage.submitSosBtn}
             </button>
           </form>
         </div>
@@ -377,16 +384,16 @@ export const SosPage: React.FC = () => {
         {/* Citizen's SOS History & Live Timeline */}
         <div className="lg:col-span-6 space-y-4">
           <h2 className="font-display text-lg font-bold text-[#0B1F3A]">
-            My SOS Requests & Response Timeline
+            {t.sosPage.historyTitle}
           </h2>
 
           {loading ? (
             <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
-              Loading your SOS history...
+              {t.common.loading}
             </div>
           ) : incidents.length === 0 ? (
             <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
-              No active or past SOS requests found for your account.
+              {t.sosPage.noSosFound}
             </div>
           ) : (
             incidents.map((inc) => (
@@ -400,23 +407,26 @@ export const SosPage: React.FC = () => {
 
                 <h3 className="mt-2 text-base font-semibold text-slate-900">{inc.incidentType}</h3>
                 <p className="mt-1 text-xs text-slate-600">
-                  Location: {inc.manualLocation} · People: {inc.peopleCount} · Priority: {inc.priority}
+                  {t.common.location}: {inc.manualLocation} · {t.sosPage.peoplePrefix}: {inc.peopleCount} · {t.common.priority}:{' '}
+                  {translatePriority(t, inc.priority)}
                 </p>
                 <p className="mt-2 text-sm text-slate-700">{inc.description}</p>
 
                 {inc.assignedResponderName && (
                   <p className="mt-2 text-xs font-medium text-teal-800">
-                    Assigned Responder: {inc.assignedResponderName}
+                    {t.sosPage.assignedResponderPrefix}: {inc.assignedResponderName}
                   </p>
                 )}
 
                 <div className="mt-4 border-t border-slate-100 pt-3">
-                  <p className="text-xs font-semibold text-slate-700">Status Timeline</p>
+                  <p className="text-xs font-semibold text-slate-700">
+                    {t.sosPage.statusTimelineTitle}
+                  </p>
                   <ol className="mt-2 space-y-2 text-xs">
                     {inc.history.map((ev) => (
                       <li key={ev.id} className="flex items-start justify-between gap-3 text-slate-600">
                         <span>
-                          <strong className="text-slate-900">{ev.status}</strong>
+                          <strong className="text-slate-900">{translateStatus(t, ev.status)}</strong>
                           {ev.note ? ` — ${ev.note}` : ''}
                         </span>
                         <span className="font-mono text-[11px] text-slate-400 shrink-0 tabular-nums">
@@ -437,7 +447,7 @@ export const SosPage: React.FC = () => {
                       onClick={() => void handleCancelSos(inc.id)}
                       className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                     >
-                      Cancel Request
+                      {t.sosPage.cancelRequestBtn}
                     </button>
                   </div>
                 )}

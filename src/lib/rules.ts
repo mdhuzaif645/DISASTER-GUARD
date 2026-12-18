@@ -1,6 +1,9 @@
 import type {
   IncidentStatus,
+  LanguageCode,
   ShelterResource,
+  SmsDeliveryStatus,
+  SmsRecipientDelivery,
   SosIncident,
   UserRole,
 } from '../types/domain';
@@ -19,6 +22,7 @@ export type RbacAction =
   | 'moderate_community_report'
   | 'assign_responder'
   | 'verify_shelter'
+  | 'manage_sms_campaigns'
   | 'manage_users'
   | 'manage_roles'
   | 'manage_integrations'
@@ -48,6 +52,7 @@ const ROLE_ACTIONS: Record<UserRole, ReadonlySet<RbacAction>> = {
     'moderate_community_report',
     'assign_responder',
     'verify_shelter',
+    'manage_sms_campaigns',
     'view_audit_logs',
   ]),
   system_administrator: new Set<RbacAction>([
@@ -232,3 +237,144 @@ export function findNearbyShelters<
     .sort((a, b) => a.distanceKm - b.distanceKm);
 }
 
+// ---------------- PHONE & SIMULATED SMS CAMPAIGN LOGIC ----------------
+
+export function isValidPhoneInput(rawPhone: string): boolean {
+  const trimmed = rawPhone.trim();
+  if (!trimmed) return false;
+  const digits = trimmed.replace(/\D/g, '');
+  return digits.length >= 7 && digits.length <= 15 && /^\+?[0-9\s\-()]+$/.test(trimmed);
+}
+
+export function maskPhoneNumber(rawPhone?: string | null): string {
+  const trimmed = (rawPhone || '').trim();
+  if (!trimmed) return 'No mobile saved';
+  const digits = trimmed.replace(/\D/g, '');
+  if (digits.length < 4) return 'Invalid number';
+  const suffix = digits.slice(-4);
+  return `${trimmed.startsWith('+') ? '+' : ''}****${suffix}`;
+}
+
+export function buildLocalizedSmsTemplates(input: {
+  title: string;
+  category: string;
+  severity: string;
+  affectedArea: string;
+  safetyInstructions: string;
+}): Record<LanguageCode, string> {
+  const cleanTitle = input.title.replace(/^\[SIMULATED DEMO\]\s*/i, '').trim();
+  const shortInstr = input.safetyInstructions.trim().slice(0, 110);
+  return {
+    en: `[DEMO — NOT ACTUALLY SENT] DisasterGuard ${input.severity.toUpperCase()} (${input.category}): ${cleanTitle} in ${input.affectedArea}. ${shortInstr} Emergency: 112.`,
+    kn: `[DEMO — NOT ACTUALLY SENT] DisasterGuard ಎಚ್ಚರಿಕೆ (${input.severity}): ${input.affectedArea} ಪ್ರದೇಶದಲ್ಲಿ ${input.category} ಸೂಚನೆ — ${cleanTitle}. ಸುರಕ್ಷಿತವಾಗಿರಿ, ತುರ್ತು ಸಹಾಯಕ್ಕೆ 112 ಗೆ ಕರೆ ಮಾಡಿ.`,
+    hi: `[DEMO — NOT ACTUALLY SENT] DisasterGuard चेतावनी (${input.severity}): ${input.affectedArea} में ${input.category} अलर्ट — ${cleanTitle}. सुरक्षित रहें, आपातकाल में 112 पर कॉल करें।`,
+  };
+}
+
+export function countSmsSegments(
+  text: string,
+  language: LanguageCode,
+): { chars: number; segments: number; encoding: 'GSM-7' | 'UCS-2' } {
+  const chars = text.length;
+  const hasUnicode = language !== 'en' || /[^\u0000-\u007F]/.test(text);
+  const perSegment = hasUnicode ? 70 : 160;
+  return {
+    chars,
+    segments: chars === 0 ? 0 : Math.ceil(chars / perSegment),
+    encoding: hasUnicode ? 'UCS-2' : 'GSM-7',
+  };
+}
+
+export function computeSmsCampaignStats(
+  deliveries: ReadonlyArray<Pick<SmsRecipientDelivery, 'status'>>,
+): {
+  totalRecipients: number;
+  queuedCount: number;
+  sentCount: number;
+  deliveredCount: number;
+  failedCount: number;
+  deliveryRatePercent: number;
+} {
+  let queuedCount = 0;
+  let sentCount = 0;
+  let deliveredCount = 0;
+  let failedCount = 0;
+
+  for (const d of deliveries) {
+    if (d.status === 'queued') queuedCount += 1;
+    else if (d.status === 'sent') sentCount += 1;
+    else if (d.status === 'delivered') deliveredCount += 1;
+    else if (d.status === 'failed') failedCount += 1;
+  }
+
+  const totalRecipients = deliveries.length;
+  const completedCount = deliveredCount + failedCount;
+  const deliveryRatePercent =
+    completedCount > 0 ? Math.round((deliveredCount / completedCount) * 100) : 0;
+
+  return {
+    totalRecipients,
+    queuedCount,
+    sentCount,
+    deliveredCount,
+    failedCount,
+    deliveryRatePercent,
+  };
+}
+
+export function advanceSmsDeliveryStep(
+  deliveries: readonly SmsRecipientDelivery[],
+  mode: 'step' | 'complete_all' = 'step',
+  nowIso: string = new Date().toISOString(),
+): SmsRecipientDelivery[] {
+  return deliveries.map((d, index) => {
+    const invalidPhone =
+      !d.maskedPhone ||
+      d.maskedPhone === 'No mobile saved' ||
+      d.maskedPhone === 'Invalid number';
+
+    const resolveFinalStatus = (idx: number): { status: SmsDeliveryStatus; note: string } => {
+      if (invalidPhone) {
+        return {
+          status: 'failed',
+          note: 'DEMO SIMULATION — Missing or invalid unverified phone number (NOT ACTUALLY SENT).',
+        };
+      }
+      // Deterministically simulate ~10% carrier failure on multi-recipient batches
+      if (idx % 9 === 8) {
+        return {
+          status: 'failed',
+          note: 'DEMO SIMULATION — Simulated carrier unreachable / DND timeout.',
+        };
+      }
+      return {
+        status: 'delivered',
+        note: 'DEMO SIMULATION — Simulated handset delivery receipt (NOT ACTUALLY SENT).',
+      };
+    };
+
+    if (mode === 'complete_all') {
+      if (d.status === 'queued' || d.status === 'sent') {
+        const next = resolveFinalStatus(index);
+        return { ...d, status: next.status, statusNote: next.note, updatedAt: nowIso };
+      }
+      return d;
+    }
+
+    if (d.status === 'queued') {
+      return {
+        ...d,
+        status: 'sent',
+        statusNote: 'DEMO SIMULATION — Dispatched to simulated SMS queue (NOT ACTUALLY SENT).',
+        updatedAt: nowIso,
+      };
+    }
+
+    if (d.status === 'sent') {
+      const next = resolveFinalStatus(index);
+      return { ...d, status: next.status, statusNote: next.note, updatedAt: nowIso };
+    }
+
+    return d;
+  });
+}

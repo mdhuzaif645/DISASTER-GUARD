@@ -1,10 +1,14 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, CheckCheck } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../services/api';
 import type { AppNotification, NotificationPreferences } from '../types/domain';
 
+type NotificationCategoryFilter = 'all' | 'unread' | 'alerts' | 'sos' | 'reports' | 'family';
+
 export const NotificationsPage: React.FC = () => {
+  const { t } = useAuth();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [prefs, setPrefs] = useState<NotificationPreferences>({
     alertsEnabled: true,
@@ -13,6 +17,7 @@ export const NotificationsPage: React.FC = () => {
     familyCheckinsEnabled: true,
     shelterUpdatesEnabled: true,
   });
+  const [categoryFilter, setCategoryFilter] = useState<NotificationCategoryFilter>('all');
   const [loading, setLoading] = useState(true);
 
   const loadData = useCallback(async () => {
@@ -36,11 +41,13 @@ export const NotificationsPage: React.FC = () => {
   const markRead = async (id: string) => {
     await apiRequest(`/api/notifications/${id}/read`, { method: 'PATCH' });
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+    window.dispatchEvent(new Event('disasterguard:notifications-updated'));
   };
 
   const markAllRead = async () => {
     await apiRequest('/api/notifications/read-all', { method: 'POST' });
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    window.dispatchEvent(new Event('disasterguard:notifications-updated'));
   };
 
   const togglePref = async (key: keyof NotificationPreferences) => {
@@ -52,16 +59,35 @@ export const NotificationsPage: React.FC = () => {
     });
   };
 
+  const filteredNotifications = useMemo(() => {
+    return notifications.filter((n) => {
+      if (categoryFilter === 'unread') return !n.isRead;
+      if (categoryFilter === 'alerts') return n.eventType.includes('alert');
+      if (categoryFilter === 'sos')
+        return n.eventType.includes('sos') || n.eventType.includes('assignment');
+      if (categoryFilter === 'reports') return n.eventType.includes('report');
+      if (categoryFilter === 'family') return n.eventType.includes('family');
+      return true;
+    });
+  }, [notifications, categoryFilter]);
+
+  const filterTabs: Array<{ id: NotificationCategoryFilter; label: string }> = [
+    { id: 'all', label: t.notificationsPage.filterAll },
+    { id: 'unread', label: t.notificationsPage.filterUnread },
+    { id: 'alerts', label: t.notificationsPage.filterAlerts },
+    { id: 'sos', label: t.notificationsPage.filterSos },
+    { id: 'reports', label: t.notificationsPage.filterReports },
+    { id: 'family', label: t.notificationsPage.filterFamily },
+  ];
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-[#0B1F3A]">
-            Notifications & Preferences
+            {t.notificationsPage.title}
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            In-app notifications for alerts, SOS updates, report moderation, and family check-ins.
-          </p>
+          <p className="mt-1 text-sm text-slate-600">{t.notificationsPage.subtitle}</p>
         </div>
         <button
           type="button"
@@ -69,23 +95,41 @@ export const NotificationsPage: React.FC = () => {
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
         >
           <CheckCheck className="h-3.5 w-3.5 text-teal-700" />
-          <span>Mark All Read</span>
+          <span>{t.notificationsPage.markAllReadBtn}</span>
         </button>
+      </div>
+
+      {/* Category & Unread Filter Tabs */}
+      <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-white p-2">
+        {filterTabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setCategoryFilter(tab.id)}
+            className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+              categoryFilter === tab.id
+                ? 'bg-[#0B1F3A] text-white'
+                : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="lg:col-span-8 space-y-3">
           {loading ? (
             <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
-              Loading notifications...
+              {t.common.loading}
             </div>
-          ) : notifications.length === 0 ? (
+          ) : filteredNotifications.length === 0 ? (
             <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
               <Bell className="mx-auto h-7 w-7 text-slate-400" />
-              <p className="mt-2">You are caught up — no notifications.</p>
+              <p className="mt-2">{t.notificationsPage.allCaughtUp}</p>
             </div>
           ) : (
-            notifications.map((n) => (
+            filteredNotifications.map((n) => (
               <div
                 key={n.id}
                 className={`rounded-xl border p-4 ${
@@ -102,7 +146,7 @@ export const NotificationsPage: React.FC = () => {
                       </span>
                       {n.linkPath && (
                         <Link to={n.linkPath} className="font-semibold text-teal-800 hover:underline">
-                          Open Page →
+                          {t.notificationsPage.openPageLink}
                         </Link>
                       )}
                     </div>
@@ -113,7 +157,7 @@ export const NotificationsPage: React.FC = () => {
                       onClick={() => void markRead(n.id)}
                       className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 shrink-0"
                     >
-                      Mark Read
+                      {t.notificationsPage.markReadBtn}
                     </button>
                   )}
                 </div>
@@ -124,15 +168,15 @@ export const NotificationsPage: React.FC = () => {
 
         <div className="lg:col-span-4 rounded-xl border border-slate-200 bg-white p-5 h-fit">
           <h2 className="font-display text-base font-bold text-[#0B1F3A]">
-            Notification Preferences
+            {t.notificationsPage.preferencesTitle}
           </h2>
           <div className="mt-4 space-y-3 text-xs">
             {[
-              { key: 'alertsEnabled', label: 'Disaster Alerts & Advisories' },
-              { key: 'sosUpdatesEnabled', label: 'SOS Assignment & Status Updates' },
-              { key: 'reportsEnabled', label: 'Hazard Report Moderation' },
-              { key: 'familyCheckinsEnabled', label: 'Family Safety Check-Ins' },
-              { key: 'shelterUpdatesEnabled', label: 'Shelter Capacity Updates' },
+              { key: 'alertsEnabled', label: t.notificationsPage.prefAlerts },
+              { key: 'sosUpdatesEnabled', label: t.notificationsPage.prefSos },
+              { key: 'reportsEnabled', label: t.notificationsPage.prefReports },
+              { key: 'familyCheckinsEnabled', label: t.notificationsPage.prefFamily },
+              { key: 'shelterUpdatesEnabled', label: t.notificationsPage.prefShelters },
             ].map((item) => {
               const k = item.key as keyof NotificationPreferences;
               return (
@@ -149,8 +193,7 @@ export const NotificationsPage: React.FC = () => {
             })}
           </div>
           <p className="mt-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
-            External push notification providers (FCM/SMS) are inactive unless configured by the
-            System Administrator.
+            {t.notificationsPage.providerDisclaimer}
           </p>
         </div>
       </div>

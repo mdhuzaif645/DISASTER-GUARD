@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidPhoneInput } from '../../../src/lib/rules.ts';
 
 export const roleSchema = z.enum([
   'citizen',
@@ -12,7 +13,13 @@ export const languageSchema = z.enum(['en', 'kn', 'hi']);
 export const registerCitizenSchema = z.object({
   fullName: z.string().trim().min(2, 'Full name must be at least 2 characters').max(120),
   email: z.string().trim().email('Valid email address required'),
-  phone: z.string().trim().min(7, 'Valid phone number required').max(24),
+  phone: z
+    .string()
+    .trim()
+    .max(24)
+    .optional()
+    .default('')
+    .refine((v) => isValidPhoneInput(v), 'Valid phone number required (7 to 20 digits if provided)'),
   password: z.string().min(8, 'Password must be at least 8 characters').max(128),
   preferredLanguage: languageSchema.default('en'),
   city: z.string().trim().max(120).optional(),
@@ -33,6 +40,16 @@ export const forgotPasswordSchema = z.object({
   email: z.string().trim().email('Valid email address required'),
 });
 
+export const resetPasswordSchema = z.object({
+  accessToken: z.string().min(10, 'Valid password recovery token required'),
+  newPassword: z.string().min(8, 'New password must be at least 8 characters').max(128),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required'),
+  newPassword: z.string().min(8, 'New password must be at least 8 characters').max(128),
+});
+
 export const bootstrapAdminSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   email: z.string().trim().email(),
@@ -42,7 +59,12 @@ export const bootstrapAdminSchema = z.object({
 
 export const updateProfileSchema = z.object({
   fullName: z.string().trim().min(2).max(120).optional(),
-  phone: z.string().trim().max(24).optional(),
+  phone: z
+    .string()
+    .trim()
+    .max(24)
+    .optional()
+    .refine((v) => isValidPhoneInput(v ?? ''), 'Valid phone number required (7 to 20 digits if provided)'),
   preferredLanguage: languageSchema.optional(),
   city: z.string().trim().max(120).optional(),
   address: z.string().trim().max(240).optional(),
@@ -254,4 +276,29 @@ export const updateIntegrationSchema = z.object({
   enabled: z.boolean().optional(),
   statusMessage: z.string().trim().max(300).optional(),
   config: z.record(z.string(), z.unknown()).optional(),
+});
+
+export const smsAudienceFilterSchema = z.enum([
+  'all_citizens_with_phone',
+  'all_users_with_phone',
+  'city_residents',
+  'responders_only',
+  'custom_selection',
+]);
+
+export const createSmsCampaignSchema = z.object({
+  alertId: z.string().optional().nullable(),
+  title: z.string().trim().min(3).max(200),
+  severity: alertSeveritySchema,
+  affectedArea: z.string().trim().min(2).max(240),
+  audienceFilter: smsAudienceFilterSchema,
+  targetCity: z.string().trim().max(120).optional(),
+  selectedUserIds: z.array(z.string()).optional(),
+  messageEn: z.string().trim().min(5).max(800),
+  messageKn: z.string().trim().min(5).max(800),
+  messageHi: z.string().trim().min(5).max(800),
+});
+
+export const simulateSmsStepSchema = z.object({
+  mode: z.enum(['step', 'complete_all']).default('step'),
 });

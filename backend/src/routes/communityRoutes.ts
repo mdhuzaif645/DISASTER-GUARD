@@ -565,6 +565,16 @@ communityRouter.post('/family/checkin', authenticateRequest, async (req, res, ne
       .single();
 
     if (error) throw new AppError(400, error.message, 'CHECKIN_FAILED');
+
+    await createNotification({
+      userId: user.id,
+      eventType: 'family_checkin',
+      title: `Safety Check-in Recorded (${body.status.replace('_', ' ')})`,
+      body: body.message || 'Household safety check-in updated.',
+      linkPath: '/app/family',
+      isDemo: false,
+    });
+
     res.status(201).json({
       checkIn: {
         id: String(data.id),

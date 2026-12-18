@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertCircle, Bot, Send, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ApiError, apiRequest } from '../services/api';
@@ -10,24 +10,24 @@ interface ChatMessage {
   model?: string;
 }
 
-const SUGGESTED_PROMPTS = [
-  'What should I pack in a 72-hour flood emergency kit?',
-  'Explain Drop, Cover, and Hold On during an earthquake.',
-  'Where can I find nearby shelters and SOS tracking inside DisasterGuard?',
-];
-
 export const AiAssistantPage: React.FC = () => {
   const { language, t } = useAuth();
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
       role: 'assistant',
-      text: 'Hello. I am the DisasterGuard Preparedness Assistant. I can explain safety procedures, help build checklists, and guide you to DisasterGuard shelters or alerts in English, Kannada, or Hindi. Note: My responses are AI-generated and do not replace official emergency services.',
+      text: t.aiPage.welcomeMessage,
     },
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMessages((prev) =>
+      prev.map((m) => (m.id === 'welcome' ? { ...m, text: t.aiPage.welcomeMessage } : m)),
+    );
+  }, [t.aiPage.welcomeMessage]);
 
   const sendMessage = async (textToSend: string) => {
     const trimmed = textToSend.trim();
@@ -64,9 +64,7 @@ export const AiAssistantPage: React.FC = () => {
       ]);
     } catch (err) {
       setError(
-        err instanceof ApiError
-          ? err.message
-          : 'Unable to reach AI Disaster Assistant right now.',
+        err instanceof ApiError ? err.message : t.aiPage.unreachableError,
       );
     } finally {
       setLoading(false);
@@ -76,24 +74,20 @@ export const AiAssistantPage: React.FC = () => {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="font-display text-2xl font-bold text-[#0B1F3A]">
-          AI Disaster Preparedness Assistant
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Multilingual guidance in English, Kannada, and Hindi via server-side Gemini integration.
-        </p>
+        <h1 className="font-display text-2xl font-bold text-[#0B1F3A]">{t.aiPage.title}</h1>
+        <p className="mt-1 text-sm text-slate-600">{t.aiPage.subtitle}</p>
       </div>
 
       <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950 flex items-start gap-2.5">
         <ShieldAlert className="h-4 w-4 text-amber-800 shrink-0 mt-0.5" aria-hidden="true" />
         <span>
-          {t.common.aiDisclaimer} In immediate danger, dial{' '}
-          <span className="font-mono font-bold">112</span>.
+          {t.common.aiDisclaimer} ·{' '}
+          <span className="font-mono font-bold">{t.common.emergencyShort}: 112</span>
         </span>
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {SUGGESTED_PROMPTS.map((p) => (
+        {t.aiPage.suggestedPrompts.map((p) => (
           <button
             key={p}
             type="button"
@@ -122,7 +116,7 @@ export const AiAssistantPage: React.FC = () => {
                 {m.role === 'assistant' && (
                   <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-teal-800">
                     <Bot className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>AI-Generated Safety Guidance</span>
+                    <span>{t.aiPage.aiBadge}</span>
                   </div>
                 )}
                 {m.text}
@@ -130,7 +124,7 @@ export const AiAssistantPage: React.FC = () => {
             </div>
           ))}
           {loading && (
-            <div className="text-xs text-slate-500">Generating verified preparedness guidance...</div>
+            <div className="text-xs text-slate-500">{t.aiPage.generating}</div>
           )}
         </div>
 
@@ -149,12 +143,12 @@ export const AiAssistantPage: React.FC = () => {
           className="border-t border-slate-200 p-3 flex items-center gap-2"
         >
           <label htmlFor="ai-input" className="sr-only">
-            Ask a disaster preparedness question
+            {t.aiPage.inputPlaceholder}
           </label>
           <input
             id="ai-input"
             type="text"
-            placeholder="Ask about flood kits, alerts, shelters, or earthquake safety..."
+            placeholder={t.aiPage.inputPlaceholder}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             className="flex-1 rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-teal-700 focus:outline-none"
@@ -165,7 +159,7 @@ export const AiAssistantPage: React.FC = () => {
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
           >
             <Send className="h-4 w-4" aria-hidden="true" />
-            <span>Send</span>
+            <span>{t.aiPage.sendBtn}</span>
           </button>
         </form>
       </div>

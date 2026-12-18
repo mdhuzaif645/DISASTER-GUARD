@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, MapPin, Phone, Plus, Trash2, Users } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { translateStatus } from '../i18n/translations';
 import { apiRequest } from '../services/api';
 import type { EmergencyContact, FamilyMember, SafetyCheckIn } from '../types/domain';
 
 const CONTACTS_CACHE_KEY = 'disasterguard_offline_contacts_v1';
 
 export const FamilySafetyPage: React.FC = () => {
+  const { t } = useAuth();
   const [contacts, setContacts] = useState<EmergencyContact[]>(() => {
     try {
       const raw = localStorage.getItem(CONTACTS_CACHE_KEY);
@@ -90,6 +93,7 @@ export const FamilySafetyPage: React.FC = () => {
         }),
       });
       setMessage('');
+      window.dispatchEvent(new Event('disasterguard:notifications-updated'));
       await loadFamily();
     } finally {
       setSubmittingCheckIn(false);
@@ -134,32 +138,29 @@ export const FamilySafetyPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold text-[#0B1F3A]">
-          Family Safety & Emergency Contacts
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Send "I Am Safe" check-ins and maintain trusted emergency contacts (cached offline for
-          resilience). Location coordinates are shared only with explicit opt-in consent.
-        </p>
+        <h1 className="font-display text-2xl font-bold text-[#0B1F3A]">{t.familyPage.title}</h1>
+        <p className="mt-1 text-sm text-slate-600">{t.familyPage.subtitle}</p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Check-In Box */}
         <div className="lg:col-span-6 rounded-xl border border-slate-200 bg-white p-6">
           <h2 className="font-display text-base font-bold text-[#0B1F3A]">
-            "I Am Safe" Safety Check-In
+            {t.familyPage.checkInHeading}
           </h2>
           <form onSubmit={handleCheckIn} className="mt-4 space-y-4">
             <div className="grid grid-cols-3 gap-2">
-              {[
-                { val: 'safe', label: 'I Am Safe' },
-                { val: 'relocating', label: 'Relocating' },
-                { val: 'need_assistance', label: 'Need Help' },
-              ].map((opt) => (
+              {(
+                [
+                  { val: 'safe', label: t.enums.checkinStatus.safe },
+                  { val: 'relocating', label: t.enums.checkinStatus.relocating },
+                  { val: 'need_assistance', label: t.enums.checkinStatus.need_assistance },
+                ] as const
+              ).map((opt) => (
                 <button
                   key={opt.val}
                   type="button"
-                  onClick={() => setStatus(opt.val as typeof status)}
+                  onClick={() => setStatus(opt.val)}
                   className={`rounded-lg border py-2.5 text-xs font-semibold transition-colors ${
                     status === opt.val
                       ? opt.val === 'safe'
@@ -177,11 +178,11 @@ export const FamilySafetyPage: React.FC = () => {
 
             <div>
               <label htmlFor="chk-msg" className="block text-xs font-semibold text-slate-700">
-                Status Note (Optional)
+                {t.familyPage.statusNoteLabel}
               </label>
               <input
                 id="chk-msg"
-                placeholder="e.g. Reached KSIT Relief Hall safely"
+                placeholder={t.familyPage.statusNotePlaceholder}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -195,10 +196,7 @@ export const FamilySafetyPage: React.FC = () => {
                 onChange={(e) => setShareLocation(e.target.checked)}
                 className="mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-700"
               />
-              <span>
-                Explicitly consent to attach my current GPS coordinates to this check-in for my
-                trusted family group.
-              </span>
+              <span>{t.familyPage.consentCheckbox}</span>
             </label>
 
             <button
@@ -206,19 +204,19 @@ export const FamilySafetyPage: React.FC = () => {
               disabled={submittingCheckIn}
               className="w-full rounded-lg bg-[#0F766E] py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
             >
-              {submittingCheckIn ? 'Recording Check-In...' : 'Broadcast Safety Check-In'}
+              {submittingCheckIn ? t.familyPage.recordingBtn : t.familyPage.broadcastBtn}
             </button>
           </form>
 
           <div className="mt-6 border-t border-slate-200 pt-4">
-            <h3 className="text-xs font-bold text-slate-700">Recent Check-In History</h3>
+            <h3 className="text-xs font-bold text-slate-700">{t.familyPage.recentCheckInsTitle}</h3>
             <ul className="mt-2 space-y-2 text-xs">
               {checkIns.map((c) => (
                 <li key={c.id} className="rounded-lg border border-slate-100 bg-slate-50 p-3">
                   <div className="flex items-center justify-between">
                     <span className="inline-flex items-center gap-1.5 font-semibold text-[#0B1F3A]">
                       <CheckCircle2 className="h-3.5 w-3.5 text-teal-700" />
-                      <span className="capitalize">{c.status.replace('_', ' ')}</span>
+                      <span>{translateStatus(t, c.status)}</span>
                     </span>
                     <span className="font-mono text-slate-500 tabular-nums">
                       {new Date(c.checkedInAt).toLocaleString()}
@@ -245,7 +243,7 @@ export const FamilySafetyPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <Phone className="h-4 w-4 text-teal-700" />
               <h2 className="font-display text-base font-bold text-[#0B1F3A]">
-                Emergency Contacts (Offline Cached)
+                {t.familyPage.contactsTitle}
               </h2>
             </div>
 
@@ -260,7 +258,7 @@ export const FamilySafetyPage: React.FC = () => {
                   </div>
                   <button
                     type="button"
-                    aria-label={`Delete contact ${c.name}`}
+                    aria-label={`${t.common.deleteLabel}: ${c.name}`}
                     onClick={() => void handleDeleteContact(c.id)}
                     className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-700"
                   >
@@ -273,14 +271,14 @@ export const FamilySafetyPage: React.FC = () => {
             <form onSubmit={handleAddContact} className="mt-4 grid gap-2 sm:grid-cols-3">
               <input
                 required
-                placeholder="Name"
+                placeholder={t.familyPage.namePlaceholder}
                 value={cName}
                 onChange={(e) => setCName(e.target.value)}
                 className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
               />
               <input
                 required
-                placeholder="Relationship"
+                placeholder={t.familyPage.relationshipPlaceholder}
                 value={cRel}
                 onChange={(e) => setCRel(e.target.value)}
                 className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
@@ -288,14 +286,14 @@ export const FamilySafetyPage: React.FC = () => {
               <div className="flex gap-1.5">
                 <input
                   required
-                  placeholder="Phone"
+                  placeholder={t.familyPage.phonePlaceholder}
                   value={cPhone}
                   onChange={(e) => setCPhone(e.target.value)}
                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
                 />
                 <button
                   type="submit"
-                  aria-label="Add emergency contact"
+                  aria-label={t.familyPage.contactsTitle}
                   className="rounded-lg bg-[#0B1F3A] px-3 py-1.5 text-xs font-semibold text-white shrink-0"
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -308,7 +306,7 @@ export const FamilySafetyPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <Users className="h-4 w-4 text-teal-700" />
               <h2 className="font-display text-base font-bold text-[#0B1F3A]">
-                Trusted Family Group
+                {t.familyPage.trustedGroupTitle}
               </h2>
             </div>
 
@@ -321,11 +319,13 @@ export const FamilySafetyPage: React.FC = () => {
                       <span className="text-slate-500 font-normal">· {m.relationship}</span>
                     </div>
                     <div className="text-slate-500">
-                      {m.shareLocationConsent ? 'Location consent granted' : 'Location private'}
+                      {m.shareLocationConsent
+                        ? t.familyPage.locationConsentGranted
+                        : t.familyPage.locationPrivate}
                     </div>
                   </div>
-                  <span className="font-medium capitalize text-teal-800">
-                    {m.lastStatus?.replace('_', ' ') || 'Unknown'}
+                  <span className="font-medium text-teal-800">
+                    {translateStatus(t, m.lastStatus || 'unknown')}
                   </span>
                 </li>
               ))}
@@ -335,20 +335,20 @@ export const FamilySafetyPage: React.FC = () => {
               <div className="grid gap-2 sm:grid-cols-3">
                 <input
                   required
-                  placeholder="Family Member Name"
+                  placeholder={t.familyPage.memberNamePlaceholder}
                   value={mName}
                   onChange={(e) => setMName(e.target.value)}
                   className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
                 />
                 <input
                   required
-                  placeholder="Relationship"
+                  placeholder={t.familyPage.relationshipPlaceholder}
                   value={mRel}
                   onChange={(e) => setMRel(e.target.value)}
                   className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
                 />
                 <input
-                  placeholder="Phone (Optional)"
+                  placeholder={t.familyPage.phoneOptionalPlaceholder}
                   value={mPhone}
                   onChange={(e) => setMPhone(e.target.value)}
                   className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
@@ -361,13 +361,13 @@ export const FamilySafetyPage: React.FC = () => {
                     checked={mConsent}
                     onChange={(e) => setMConsent(e.target.checked)}
                   />
-                  <span>Consent to share check-in location</span>
+                  <span>{t.familyPage.consentMemberCheckbox}</span>
                 </label>
                 <button
                   type="submit"
                   className="rounded-lg bg-[#0B1F3A] px-3 py-1.5 text-xs font-semibold text-white"
                 >
-                  Add Family Member
+                  {t.familyPage.addFamilyMemberBtn}
                 </button>
               </div>
             </form>

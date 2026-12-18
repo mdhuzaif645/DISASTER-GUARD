@@ -434,6 +434,24 @@ adminRouter.get(
           acc[u.role] = (acc[u.role] || 0) + 1;
           return acc;
         }, {});
+        const alertSeverityCounts = state.alerts
+          .filter((a) => a.publicationStatus === 'published')
+          .reduce<Record<string, number>>((acc, a) => {
+            acc[a.severity] = (acc[a.severity] || 0) + 1;
+            return acc;
+          }, {});
+        const incidentStatusCounts = state.incidents.reduce<Record<string, number>>((acc, i) => {
+          acc[i.status] = (acc[i.status] || 0) + 1;
+          return acc;
+        }, {});
+        const totalShelterCapacity = state.shelters.reduce((sum, s) => sum + (s.capacity || 0), 0);
+        const totalShelterOccupancy = state.shelters.reduce((sum, s) => sum + (s.occupancy || 0), 0);
+
+        const totalTargeted = state.smsCampaigns.reduce((s, c) => s + c.totalRecipients, 0);
+        const deliveredCount = state.smsCampaigns.reduce((s, c) => s + c.deliveredCount, 0);
+        const failedCount = state.smsCampaigns.reduce((s, c) => s + c.failedCount, 0);
+        const completed = deliveredCount + failedCount;
+
         res.json({
           totalUsers: state.users.length,
           activeUsers: state.users.filter((u) => u.isActive).length,
@@ -443,6 +461,17 @@ adminRouter.get(
           criticalIncidents: state.incidents.filter((i) => i.priority === 'Critical' && i.status !== 'Resolved').length,
           pendingReports: state.reports.filter((r) => r.status === 'Submitted' || r.status === 'Under Review').length,
           availableShelters: state.shelters.filter((s) => s.availabilityStatus === 'Open' || s.availabilityStatus === 'Limited').length,
+          alertSeverityCounts,
+          incidentStatusCounts,
+          totalShelterCapacity,
+          totalShelterOccupancy,
+          smsCampaignSummary: {
+            totalCampaigns: state.smsCampaigns.length,
+            totalTargeted,
+            deliveredCount,
+            failedCount,
+            deliveryRatePercent: completed > 0 ? Math.round((deliveredCount / completed) * 100) : 0,
+          },
           supabaseConfigured: isSupabaseConfigured(),
         });
         return;
@@ -452,17 +481,19 @@ adminRouter.get(
       const [
         { data: profiles },
         { data: roles },
-        { count: activeAlerts },
+        { data: alertRows },
         { data: incidents },
         { count: pendingReports },
-        { count: availableShelters },
+        { data: shelterRows },
+        { data: smsRows, error: smsErr },
       ] = await Promise.all([
         admin.from('profiles').select('id, is_active'),
         admin.from('user_roles').select('role, is_active'),
-        admin.from('alerts').select('id', { count: 'exact', head: true }).eq('publication_status', 'published').eq('is_demo', false),
+        admin.from('alerts').select('severity, publication_status').eq('publication_status', 'published').eq('is_demo', false),
         admin.from('incidents').select('status, priority').eq('is_demo', false),
         admin.from('community_reports').select('id', { count: 'exact', head: true }).in('status', ['Submitted', 'Under Review']).eq('is_demo', false),
-        admin.from('shelters').select('id', { count: 'exact', head: true }).in('availability_status', ['Open', 'Limited']).eq('is_demo', false),
+        admin.from('shelters').select('availability_status, capacity, occupancy').eq('is_demo', false),
+        admin.from('sms_campaigns').select('total_recipients, delivered_count, failed_count'),
       ]);
 
       const roleCounts = (roles || []).reduce<Record<string, number>>((acc, r) => {
@@ -470,15 +501,49 @@ adminRouter.get(
         return acc;
       }, {});
 
+      const alertSeverityCounts = (alertRows || []).reduce<Record<string, number>>((acc, a) => {
+        acc[String(a.severity)] = (acc[String(a.severity)] || 0) + 1;
+        return acc;
+      }, {});
+
+      const incidentStatusCounts = (incidents || []).reduce<Record<string, number>>((acc, i) => {
+        acc[String(i.status)] = (acc[String(i.status)] || 0) + 1;
+        return acc;
+      }, {});
+
+      const shelters = shelterRows || [];
+      const availableShelters = shelters.filter(
+        (s) => s.availability_status === 'Open' || s.availability_status === 'Limited',
+      ).length;
+      const totalShelterCapacity = shelters.reduce((sum, s) => sum + Number(s.capacity || 0), 0);
+      const totalShelterOccupancy = shelters.reduce((sum, s) => sum + Number(s.occupancy || 0), 0);
+
+      const safeSmsRows = smsErr ? [] : smsRows || [];
+      const totalTargeted = safeSmsRows.reduce((sum, r) => sum + Number(r.total_recipients || 0), 0);
+      const deliveredCount = safeSmsRows.reduce((sum, r) => sum + Number(r.delivered_count || 0), 0);
+      const failedCount = safeSmsRows.reduce((sum, r) => sum + Number(r.failed_count || 0), 0);
+      const completed = deliveredCount + failedCount;
+
       res.json({
         totalUsers: (profiles || []).length,
         activeUsers: (profiles || []).filter((p) => p.is_active).length,
         roleCounts,
-        activeAlerts: activeAlerts ?? 0,
+        activeAlerts: (alertRows || []).length,
         openIncidents: (incidents || []).filter((i) => i.status !== 'Resolved' && i.status !== 'Cancelled').length,
         criticalIncidents: (incidents || []).filter((i) => i.priority === 'Critical' && i.status !== 'Resolved').length,
         pendingReports: pendingReports ?? 0,
-        availableShelters: availableShelters ?? 0,
+        availableShelters,
+        alertSeverityCounts,
+        incidentStatusCounts,
+        totalShelterCapacity,
+        totalShelterOccupancy,
+        smsCampaignSummary: {
+          totalCampaigns: safeSmsRows.length,
+          totalTargeted,
+          deliveredCount,
+          failedCount,
+          deliveryRatePercent: completed > 0 ? Math.round((deliveredCount / completed) * 100) : 0,
+        },
         supabaseConfigured: isSupabaseConfigured(),
       });
     } catch (err) {
